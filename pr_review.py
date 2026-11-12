@@ -9,7 +9,7 @@ import sys
 
 MARKER = "<!-- flix-agent-routine-review -->"
 FORBIDDEN = ["unchecked_cast", "bug!", "unreachable!"]
-DEF_RE = re.compile(r"^\s*(?:(?:pub|override|sealed|lawful|mod)\s+)*def\s+([A-Za-z_][\w$]*)")
+DEF_RE = re.compile(r"^\s*(?:@[\w.$]+(?:\([^)]*\))?\s+)*(?:(?:pub|override|sealed|lawful|mod)\s+)*def\s+([A-Za-z_][\w$]*)")
 
 
 def git(*args):
@@ -272,7 +272,7 @@ DECL_RE = re.compile(
 
 
 def is_annotation(line):
-    return line.lstrip().startswith("@")
+    return line.lstrip().startswith("@") and not DEF_RE.match(line)
 
 
 def def_start(lines, raw, i):

@@ -110,6 +110,24 @@ class EffectfulFunctionsTest(InTempDir):
         self.assertEqual(self.effectful(src, [6]), [("main", "IO")])
         self.assertEqual(self.effectful(src, [4]), [("main", "IO"), ("helper", "IO")])
 
+    def test_same_line_annotations_are_recognized(self):
+        src = (
+            "@Test def a(): Unit \\ Assert = println(1)\n"
+            "@Test @Skip pub def b(): Unit \\ IO =\n"
+            "    println(2)\n"
+        )
+        # signature change on line 1, body change on line 3
+        self.assertEqual(self.effectful(src, [1]), [("a", "Assert")])
+        self.assertEqual(self.effectful(src, [3]), [("b", "IO")])
+
+    def test_same_line_annotation_def_is_not_part_of_previous_def(self):
+        src = (
+            "def a(): Unit \\ IO = println(1)\n"
+            "@Test def b(): Unit \\ Assert = println(2)\n"
+            "@Test def c(): Unit \\ Assert = println(3)\n"
+        )
+        self.assertEqual(self.effectful(src, [3]), [("c", "Assert")])
+
     def test_multiline_signature_closing_at_def_indent(self):
         # The closing `): Unit \ IO =` sits at the def's own indentation; the function
         # must not end there, so the body change on line 4 still reports `f`.
