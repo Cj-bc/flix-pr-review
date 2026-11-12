@@ -351,10 +351,12 @@ def effectful_functions(adds, sources, masked, deleted):
         lines = masked[path]
         raw = src.split("\n")
         defs = [(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
-        ends = [def_end(lines, i, raw) for i, _ in defs]
-        for k, (i, name) in enumerate(defs):
-            start, end = def_start(lines, raw, i), ends[k]
-            if any(j < i < ends[n] for n, (j, _) in enumerate(defs[:k])):
+        outer_end = 0  # furthest end of the defs before this one
+        for i, name in defs:
+            start, end = def_start(lines, raw, i), def_end(lines, i, raw)
+            nested = i < outer_end
+            outer_end = max(outer_end, end)
+            if nested:
                 end = local_def_end(lines, i, end)  # nested in another def's body
             # a deletion between lines c and c+1 changes the def only if line c is real
             # content of it: blank lines trailing the def are only a separator that a
