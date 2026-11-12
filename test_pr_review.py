@@ -144,6 +144,16 @@ class EffectfulFunctionsTest(unittest.TestCase):
         self.assertEqual(self.effectful(src, [2]), [("g", "IO")])
         self.assertEqual(self.effectful(src, [1]), [("f", "IO")])
 
+    def test_typed_hole_body_is_complete(self):
+        # `???` ends in `?` but is a complete body, so the next def is not local to it.
+        src = (
+            "def todo(): Int32 \\ IO = ???\n"
+            "\n"
+            "def g(): Int32 =\n"
+            "    1 + 2\n"
+        )
+        self.assertEqual(self.effectful(src, [4]), [])
+
     def test_inline_and_unsafe_modifiers_are_recognized(self):
         src = (
             "inline def a(): Unit \\ IO = println(1)\n"

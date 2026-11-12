@@ -293,7 +293,8 @@ def continues(lines, i, j):
     k = j - 1
     while k > i and (not lines[k].strip() or is_annotation(lines[k])):
         k -= 1
-    return lines[k].rstrip().endswith(tuple(OP_CHARS + ";,\\"))
+    last = lines[k].rstrip()
+    return last.endswith(tuple(OP_CHARS + ";,\\")) and not last.endswith("???")  # typed hole
 
 
 def def_end(lines, i, raw=None):
