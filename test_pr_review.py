@@ -450,6 +450,19 @@ class ParseDiffTest(GitRepo):
         self.assertEqual(sorted(adds["A.flix"]), [1, 2, 3, 4])
         self.assertEqual(adds["A.flix"][4], 'def b(): Int32 = bug!("x")')
 
+    def test_line_numbers_follow_git_newlines_only(self):
+        # A lone CR, form feed, NEL and LINE SEPARATOR inside a string are not line
+        # breaks for git, so they must not shift the numbering of later lines.
+        self.init_repo()
+        odd = 'def a(): String = "x\ry\x0cz\x85w v"\n'
+        self.commit_file(odd, "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file(odd + 'def b(): Unit \\ IO = bug!("q")\n', "feature")
+        out = self.run_review()
+        self.assertIn("| `b` | `IO` | `A.flix:2` |", out)
+        self.assertIn("| `bug!` | 1 |", out)
+        self.assertIn("`bug!`: `A.flix:2`", out)
+
     def test_non_ascii_path_is_scanned(self):
         # git quotes such paths in diff headers by default (core.quotePath).
         self.init_repo()

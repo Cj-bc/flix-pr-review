@@ -17,9 +17,8 @@ DEF_RE = re.compile(r"^\s*(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+
 def git(*args):
     # Not the locale encoding (cp932 on Japanese Windows). "replace" keeps a stray
     # non-UTF-8 file reviewable instead of crashing; its ASCII tokens survive intact.
-    return subprocess.run(
-        ["git", *args], check=True, capture_output=True, encoding="utf-8", errors="replace"
-    ).stdout
+    # Decoded from bytes, not via text mode: that would turn a lone CR into a line break.
+    return subprocess.run(["git", *args], check=True, capture_output=True).stdout.decode("utf-8", errors="replace")
 
 
 C_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
@@ -61,7 +60,8 @@ def parse_diff(base, head):
     result, deleted, path, new_ln = {}, {}, None, 0
     removed = None  # removed lines of the current deletion-only hunk
     in_header = False  # "+++"/"---" are file headers only between "diff --git" and the first "@@"
-    for line in out.splitlines():
+    for line in out.split("\n"):  # not splitlines(): git numbers lines by LF only
+        line = line.removesuffix("\r")
         if line.startswith("diff --git "):
             in_header, path = True, None
         elif in_header and line.startswith("+++ "):
