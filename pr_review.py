@@ -14,7 +14,7 @@ MODIFIERS = r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
 # `mod M { ` etc. before a def on the same line: the def is reported, but only the
 # text after the head belongs to its signature and bracket depth (see def_text).
 DECL_HEAD = r"(?:" + MODIFIERS + r"(?:mod|instance|trait|eff|struct)(?![\w$'])[^{};]*\{\s*)?"
-DEF_RE = re.compile(r"^\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$]*)")
+DEF_RE = re.compile(r"^\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$']*)")
 DECL_HEAD_RE = re.compile(r"^\s*" + DECL_HEAD)
 
 

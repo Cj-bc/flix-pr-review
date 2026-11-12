@@ -179,6 +179,10 @@ class EffectfulFunctionsTest(unittest.TestCase):
         self.assertEqual(self.effectful(src, [2]), [("f", "IO")])
         self.assertEqual(self.effectful(src, [4]), [("h", "IO")])
 
+    def test_primed_identifier_keeps_its_primes(self):
+        src = "def f'(): Unit \\ IO = println(1)\ndef g''(): Unit \\ IO = println(2)\n"
+        self.assertEqual(self.effectful(src, [1, 2]), [("f'", "IO"), ("g''", "IO")])
+
     def test_typed_hole_body_is_complete(self):
         # `???` ends in `?` but is a complete body, so the next def is not local to it.
         src = (
