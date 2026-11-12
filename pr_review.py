@@ -307,19 +307,28 @@ def def_end(lines, i, raw=None):
     return len(lines)
 
 
+BINDING_RE = re.compile(r"\s*(?:let|use)(?![\w$'])|" + DEF_RE.pattern)
+
+
 def local_def_end(lines, i, limit):
     """Index (exclusive) where the local def starting at line i ends: just after the
-    `;` that terminates its body, i.e. the first one outside open brackets. Comments
-    and strings are already masked. Without such a `;`, the def runs to `limit`."""
-    depth = 0
-    for j in range(i, limit):
-        for ch in lines[j]:
-            if ch in "([{":
-                depth += 1
-            elif ch in ")]}":
-                depth -= 1
-            elif ch == ";" and depth <= 0:
-                return j + 1
+    `;` that terminates its body, i.e. the first one outside open brackets. The `;`
+    of a `let` / `use` binding or of a nested local def belongs to that statement,
+    not to this def. Comments and strings are already masked. Without such a `;`,
+    the def runs to `limit`."""
+    text = "\n".join(lines[i:limit])
+    depth, stmt = 0, None  # stmt: start of the current body statement, once the body began
+    for k, ch in enumerate(text):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "=" and stmt is None and depth == 0 and not any(c in OP_CHARS for c in text[k - 1:k] + text[k + 1:k + 2]):
+            stmt = k + 1
+        elif ch == ";" and depth <= 0 and stmt is not None:
+            if not BINDING_RE.match(text[stmt:k]):
+                return i + text.count("\n", 0, k) + 1
+            stmt = k + 1
     return limit
 
 

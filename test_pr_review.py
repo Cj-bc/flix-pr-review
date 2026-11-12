@@ -110,6 +110,21 @@ class EffectfulFunctionsTest(InTempDir):
         self.assertEqual(self.effectful(src, [6]), [("main", "IO")])
         self.assertEqual(self.effectful(src, [4]), [("main", "IO"), ("helper", "IO")])
 
+    def test_let_and_use_semicolons_do_not_end_local_def(self):
+        # `let x = 1;` / `use ...;` bindings end in `;` too; only the helper's own
+        # terminating `;` ends it, so a change on its last line still reports it.
+        for body in (
+            "        let x = 1;\n        println(x);\n",
+            "        let x = 1;\n        let y = 2;\n        println(x + y);\n",
+            "        use List.length;\n        println(length(Nil));\n",
+            "        let x = { let y = 1; y };\n        println(x);\n",
+        ):
+            with self.subTest(body=body):
+                src = "def main(): Unit \\ IO =\n    def helper(): Unit \\ IO =\n" + body + "    helper()\n"
+                last = src.count("\n") - 1  # the helper's final statement
+                self.assertEqual(self.effectful(src, [last]), [("main", "IO"), ("helper", "IO")])
+                self.assertEqual(self.effectful(src, [last + 1]), [("main", "IO")])
+
     def test_same_line_annotations_are_recognized(self):
         src = (
             "@Test def a(): Unit \\ Assert = println(1)\n"
