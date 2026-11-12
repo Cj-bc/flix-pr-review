@@ -335,9 +335,14 @@ def effectful_functions(adds, ref=None, masked=None, sources=None, deleted=None)
             if any(j < i < ends[n] for n, (j, _) in enumerate(defs[:k])):
                 end = local_def_end(lines, i, end)  # nested in another def's body
             # a deletion between lines c and c+1 changes the def only if both lie in it,
-            # so removing a whole neighbouring def does not touch this one
+            # so removing a whole neighbouring def does not touch this one. Line c must
+            # also be real content: blank lines trailing the def are only a separator
+            # that a deleted next def may leave behind.
+            last = end
+            while last > start + 1 and not raw[last - 1].strip():
+                last -= 1
             if not (any(start + 1 <= ln <= end for ln in added)
-                    or any(start + 1 <= c and c + 1 <= end for c in cuts)):
+                    or any(start + 1 <= c <= last and c + 1 <= end for c in cuts)):
                 continue  # function not touched by this PR
             eff = signature_effect(lines, i, end)
             if eff:

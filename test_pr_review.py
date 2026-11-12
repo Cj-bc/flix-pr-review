@@ -300,6 +300,29 @@ class AddedLinesTest(GitRepo):
         ).stdout
         self.assertNotIn("| `kept` |", out)
 
+    def test_deleting_final_function_after_blank_line_does_not_report_neighbor(self):
+        self.init_repo()
+        kept = 'def kept(): Unit \\ IO = println("kept")\n\n'
+        self.commit_file(kept + 'def removed(): Unit \\ IO = println("removed")\n', "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file(kept, "delete final function")
+        out = subprocess.run(
+            [sys.executable, SCRIPT, "main", "feature"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertNotIn("| `kept` |", out)
+
+    def test_deleting_last_statement_before_blank_line_reports_function(self):
+        self.init_repo()
+        self.commit_file('def main(): Unit \\ IO =\n    println(1);\n    println(2)\n\n', "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file('def main(): Unit \\ IO =\n    println(1)\n\n', "delete statement")
+        out = subprocess.run(
+            [sys.executable, SCRIPT, "main", "feature"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertIn("| `main` |", out)
+
     def test_deleting_middle_function_does_not_report_either_neighbor(self):
         self.init_repo()
         a = 'def a(): Unit \\ IO = println("a")\n'
