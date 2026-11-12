@@ -146,6 +146,13 @@ class EffectfulFunctionsTest(InTempDir):
         self.assertEqual(self.effectful(src, [2]), [("g", "IO")])
         self.assertEqual(self.effectful(src, [1]), [("f", "IO")])
 
+    def test_inline_and_unsafe_modifiers_are_recognized(self):
+        src = (
+            "inline def a(): Unit \\ IO = println(1)\n"
+            "@Test pub unsafe def b(): Unit \\ IO = println(2)\n"
+        )
+        self.assertEqual(self.effectful(src, [1, 2]), [("a", "IO"), ("b", "IO")])
+
     def test_same_line_annotations_are_recognized(self):
         src = (
             "@Test def a(): Unit \\ Assert = println(1)\n"

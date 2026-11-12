@@ -9,7 +9,8 @@ import sys
 
 MARKER = "<!-- flix-agent-routine-review -->"
 FORBIDDEN = ["unchecked_cast", "bug!", "unreachable!"]
-DEF_RE = re.compile(r"^\s*(?:@[\w.$]+(?:\([^)]*\))?\s+)*(?:(?:pub|override|sealed|lawful|mod)\s+)*def\s+([A-Za-z_][\w$]*)")
+MODIFIERS = r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
+DEF_RE = re.compile(r"^\s*(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$]*)")
 
 
 def git(*args):
@@ -260,7 +261,7 @@ def bracket_delta(line):
 # `import` are not listed: `use X; expr` is also a body expression, and imports
 # normally precede the defs anyway.
 DECL_RE = re.compile(
-    r"^\s*(?:[})\]]|@|(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
+    r"^\s*(?:[})\]]|@|" + MODIFIERS +
     r"(?:def|law|enum|restrictable|type|trait|instance|eff|mod|struct)(?![\w$']))"
 )
 
