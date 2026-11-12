@@ -19,7 +19,8 @@ MODIFIERS = r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
 # `mod M { ` etc. before a def on the same line: the def is reported, but only the
 # text after the head belongs to its signature and bracket depth (see def_text).
 # Known limitation of this line-based heuristic: only the first def on a line is
-# recognised, so `mod M { def f() ... def g() ... }` reports only f.
+# recognised, so `mod M { def f() ... def g() ... }` reports only f. The `def` keyword
+# and the name must also share a line (`def` / newline / `f(): ...` is not recognised).
 DECL_HEAD = r"(?:" + MODIFIERS + r"(?:mod|instance|trait|eff|struct)(?![\w$'])[^{};]*\{\s*)?"
 DEF_RE = re.compile(r"\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$']*)")
 DECL_HEAD_RE = re.compile(r"^\s*" + DECL_HEAD)
