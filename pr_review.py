@@ -344,23 +344,24 @@ def def_end(lines, i, raw=None):
 BINDING_RE = re.compile(r"\s*(?:let|use)(?![\w$'])")
 
 
-def local_def_end(lines, i, limit):
+def local_def_end(text, offsets, i, limit):
     """Index (exclusive) where the local def starting at line i ends: just after the
     `;` that terminates its body, i.e. the first one outside open brackets. The `;`
     of a `let` / `use` binding or of a nested local def belongs to that statement,
-    not to this def. Comments and strings are already masked. Without such a `;`,
+    not to this def. `text` is the masked file (comments and strings blanked) and
+    offsets[j] the offset of its line j. Without such a `;` before line `limit`,
     the def runs to `limit`."""
-    text = "\n".join(lines[i:limit])
-    end = body_end(text, 0)
-    return limit if end is None else i + text.count("\n", 0, end) + 1
+    end = body_end(text, offsets[i], offsets[limit] if limit < len(offsets) else len(text))
+    return limit if end is None else bisect.bisect_right(offsets, end)
 
 
-def body_end(text, k):
+def body_end(text, k, stop):
     """Offset just past the `;` that terminates the local def whose text starts at k,
-    or None. A nested def at the start of a body statement is skipped by recursion,
-    so the `;`s of its own body are not mistaken for this def's."""
+    or None if there is none before offset `stop`. A nested def at the start of a body
+    statement is skipped by recursion, so the `;`s of its own body are not mistaken
+    for this def's."""
     depth, stmt = 0, None  # stmt: start of the current body statement, once the body began
-    while k < len(text):
+    while k < stop:
         ch = text[k]
         if ch in "([{":
             depth += 1
@@ -370,7 +371,7 @@ def body_end(text, k):
                 ch == ";" and depth <= 0 and stmt is not None and BINDING_RE.match(text, stmt, k)):
             stmt = k + 1
             while DEF_AT_RE.match(text, stmt):  # the next statement is a nested def
-                stmt = body_end(text, stmt)
+                stmt = body_end(text, stmt, stop)
                 if stmt is None:
                     return None
             k = stmt - 1
@@ -414,7 +415,11 @@ def effectful_functions(adds, sources, masked, deleted):
             continue
         lines = masked[path]
         raw = src.split("\n")
-        defs = [(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
+        text = "\n".join(lines)
+        offsets = [0]  # offset in `text` of each line
+        for l in lines[:-1]:
+            offsets.append(offsets[-1] + len(l) + 1)
+        defs =[(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
         # removed comments right before a def are its doc comment, not the previous body
         header_cuts = {c for c, removed in cuts.items()
                        if c < len(lines) and removes_only_comments(removed) and starts_header(lines, raw, c)}
@@ -427,7 +432,7 @@ def effectful_functions(adds, sources, masked, deleted):
             nested = i < outer_end
             outer_end = max(outer_end, end)
             if nested:
-                end = local_def_end(lines, i, end)  # nested in another def's body
+                end = local_def_end(text, offsets, i, end)  # nested in another def's body
             # a deletion between lines c and c+1 changes the def only if line c is real
             # content of it: blank lines trailing the def are only a separator that a
             # deleted next def may leave behind. A cut right after the def's last line
