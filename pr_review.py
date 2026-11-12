@@ -15,9 +15,11 @@ FORBIDDEN_RES = {
     k: re.compile(r"(?<![\w$])" + re.escape(k) + ("" if k.endswith("!") else r"(?![\w$'])"))
     for k in FORBIDDEN
 }
-MODIFIERS =r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
+MODIFIERS = r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
 # `mod M { ` etc. before a def on the same line: the def is reported, but only the
 # text after the head belongs to its signature and bracket depth (see def_text).
+# Known limitation of this line-based heuristic: only the first def on a line is
+# recognised, so `mod M { def f() ... def g() ... }` reports only f.
 DECL_HEAD = r"(?:" + MODIFIERS + r"(?:mod|instance|trait|eff|struct)(?![\w$'])[^{};]*\{\s*)?"
 DEF_PATTERN = r"\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$']*)"
 DEF_RE = re.compile("^" + DEF_PATTERN)
