@@ -10,7 +10,12 @@ import sys
 
 MARKER = "<!-- flix-agent-routine-review -->"
 FORBIDDEN = ["unchecked_cast", "bug!", "unreachable!"]
-MODIFIERS = r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
+# names ending in "!" end there; others must not continue as a longer identifier
+FORBIDDEN_RES = {
+    k: re.compile(r"(?<![\w$])" + re.escape(k) + ("" if k.endswith("!") else r"(?![\w$'])"))
+    for k in FORBIDDEN
+}
+MODIFIERS =r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
 # `mod M { ` etc. before a def on the same line: the def is reported, but only the
 # text after the head belongs to its signature and bracket depth (see def_text).
 DECL_HEAD = r"(?:" + MODIFIERS + r"(?:mod|instance|trait|eff|struct)(?![\w$'])[^{};]*\{\s*)?"
@@ -103,7 +108,7 @@ def mask_code(text):
     Tracks string, escape and (multi-line) block-comment state so that only real
     code remains searchable. Returns a list of lines the same length as the input.
     """
-    out, i, n = [], 0, len(text)
+    i, n = 0, len(text)
     buf = []
     state = "code"  # code | string | block
     block_depth = 0  # Flix block comments nest
@@ -285,11 +290,16 @@ def is_annotation(line):
     return line.lstrip().startswith("@") and not DEF_RE.match(line)
 
 
+def is_comment_line(lines, raw, i):
+    """True if line i holds only a comment. Comments are blank once masked, so the
+    unmasked `raw` line tells it apart from an empty line."""
+    return bool(raw[i].strip() and not lines[i].strip())
+
+
 def def_start(lines, raw, i):
     """Index of the first line of the comment / annotation block directly above
-    line i (i itself if there is none). Comments are blank once masked, so the
-    unmasked `raw` lines tell them apart from empty lines."""
-    while i > 0 and (is_annotation(lines[i - 1]) or (raw[i - 1].strip() and not lines[i - 1].strip())):
+    line i (i itself if there is none)."""
+    while i > 0 and (is_annotation(lines[i - 1]) or is_comment_line(lines, raw, i - 1)):
         i -= 1
     return i
 
@@ -386,7 +396,7 @@ def removes_only_comments(removed):
 def starts_header(lines, raw, c):
     """True if the line after a cut at c starts the next def's header: the def itself,
     an annotation or a doc comment."""
-    return bool(DEF_RE.match(lines[c]) or is_annotation(lines[c]) or (raw[c].strip() and not lines[c].strip()))
+    return bool(DEF_RE.match(lines[c]) or is_annotation(lines[c]) or is_comment_line(lines, raw, c))
 
 
 def has_between(positions, lo, hi):
@@ -445,10 +455,8 @@ def count_forbidden(adds, masked):
             continue
         for ln in sorted(added):
             code = lines[ln - 1] if ln - 1 < len(lines) else ""
-            for k in FORBIDDEN:
-                # names ending in "!" end there; others must not continue as a longer identifier
-                right = "" if k.endswith("!") else r"(?![\w$'])"
-                for _ in re.finditer(r"(?<![\w$])" + re.escape(k) + right, code):
+            for k, pattern in FORBIDDEN_RES.items():
+                for _ in pattern.finditer(code):
                     hits[k].append((path, ln))
     return hits
 
