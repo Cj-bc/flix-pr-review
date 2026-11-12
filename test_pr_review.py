@@ -359,6 +359,10 @@ class CountForbiddenTest(unittest.TestCase):
 
 
 class GitRepo(InTempDir):
+    def setUp(self):
+        super().setUp()
+        self.init_repo()
+
     def git(self, *args):
         subprocess.run(["git", *args], check=True, capture_output=True, encoding="utf-8", errors="replace")
 
@@ -386,7 +390,6 @@ class GitRepo(InTempDir):
 
 class DeletionReportTest(GitRepo):
     def test_deleting_whole_function_does_not_report_untouched_neighbor(self):
-        self.init_repo()
         kept = 'def kept(): Unit \\ IO = println("kept")\n'
         self.commit_file('def removed(): Unit \\ IO = println("removed")\n' + kept, "base")
         self.git("checkout", "-q", "-b", "feature")
@@ -395,7 +398,6 @@ class DeletionReportTest(GitRepo):
         self.assertNotIn("| `kept` |", out)
 
     def test_deleting_final_function_after_blank_line_does_not_report_neighbor(self):
-        self.init_repo()
         kept = 'def kept(): Unit \\ IO = println("kept")\n\n'
         self.commit_file(kept + 'def removed(): Unit \\ IO = println("removed")\n', "base")
         self.git("checkout", "-q", "-b", "feature")
@@ -404,7 +406,6 @@ class DeletionReportTest(GitRepo):
         self.assertNotIn("| `kept` |", out)
 
     def test_deleting_last_statement_before_blank_line_reports_function(self):
-        self.init_repo()
         self.commit_file('def main(): Unit \\ IO =\n    println(1);\n    println(2)\n\n', "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file('def main(): Unit \\ IO =\n    println(1)\n\n', "delete statement")
@@ -412,7 +413,6 @@ class DeletionReportTest(GitRepo):
         self.assertIn("| `main` |", out)
 
     def test_deleting_last_body_line_before_next_def_reports_function(self):
-        self.init_repo()
         self.commit_file(
             'def f(): Unit \\ IO =\n    a()\n    |> g\n    |> h\ndef k(): Int32 = 1\n', "base")
         self.git("checkout", "-q", "-b", "feature")
@@ -421,7 +421,6 @@ class DeletionReportTest(GitRepo):
         self.assertIn("| `f` |", out)
 
     def test_deleting_last_body_line_before_closing_brace_reports_function(self):
-        self.init_repo()
         self.commit_file(
             'mod M {\n    pub def f(): Unit \\ IO =\n        a()\n        |> g\n        |> h\n}\n', "base")
         self.git("checkout", "-q", "-b", "feature")
@@ -430,7 +429,6 @@ class DeletionReportTest(GitRepo):
         self.assertIn("| `f` |", out)
 
     def test_deleting_trailing_comment_and_body_line_reports_function(self):
-        self.init_repo()
         self.commit_file(
             'def f(): Unit \\ IO =\n    println(1)\n    // trailing note\n    |> identity\n'
             'def k(): Int32 = 1\n', "base")
@@ -439,7 +437,6 @@ class DeletionReportTest(GitRepo):
         self.assertIn("| `f` |", self.run_review())
 
     def test_deleting_doc_comment_between_functions_reports_the_following_one(self):
-        self.init_repo()
         a = 'def a(): Unit \\ IO = println("a")\n'
         b = 'def b(): Unit \\ IO = println("b")\n'
         self.commit_file(a + '/// doc\n' + b, "base")
@@ -450,7 +447,6 @@ class DeletionReportTest(GitRepo):
         self.assertIn("| `b` |", out)
 
     def test_deleting_function_with_doc_comment_does_not_report_neighbor(self):
-        self.init_repo()
         a = 'def a(): Unit \\ IO = println("a")\n'
         self.commit_file(a + '/// doc\ndef removed(): Unit \\ IO = println("r")\n', "base")
         self.git("checkout", "-q", "-b", "feature")
@@ -458,7 +454,6 @@ class DeletionReportTest(GitRepo):
         self.assertNotIn("| `a` |", self.run_review())
 
     def test_deleting_middle_function_does_not_report_either_neighbor(self):
-        self.init_repo()
         a = 'def a(): Unit \\ IO = println("a")\n'
         b = 'def b(): Unit \\ IO = println("b")\n'
         self.commit_file(a + 'def removed(): Unit \\ IO = println("r")\n' + b, "base")
@@ -471,7 +466,6 @@ class DeletionReportTest(GitRepo):
     def test_deletion_only_body_change_reports_effectful_function(self):
         # Use real commits and the public CLI: deleted lines are absent from
         # the added lines, but the surviving function has still changed.
-        self.init_repo()
         self.commit_file(
             'def main(): Unit \\ IO =\n    println("removed");\n    println("kept")\n',
             "base",
@@ -486,7 +480,6 @@ class ParseDiffTest(GitRepo):
     def test_added_line_starting_with_concat_operator(self):
         # `++ "x"` added at column 0 shows up as `+++ "x"` in the diff, which must not
         # be taken for a file header (nor dropped as one).
-        self.init_repo()
         self.commit_file("def a(): String = \"\"\n", "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file(
@@ -503,7 +496,6 @@ class ParseDiffTest(GitRepo):
     def test_line_numbers_follow_git_newlines_only(self):
         # A lone CR, form feed, NEL and LINE SEPARATOR inside a string are not line
         # breaks for git, so they must not shift the numbering of later lines.
-        self.init_repo()
         odd = 'def a(): String = "x\ry\x0cz\x85w v"\n'
         self.commit_file(odd, "base")
         self.git("checkout", "-q", "-b", "feature")
@@ -515,7 +507,6 @@ class ParseDiffTest(GitRepo):
 
     def test_non_ascii_path_is_scanned(self):
         # git quotes such paths in diff headers by default (core.quotePath).
-        self.init_repo()
         self.commit_file("def a(): Int32 = 1\n", "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file('def b(): Int32 = bug!("x")\n', "feature", path="src/日本語.flix")
@@ -524,7 +515,6 @@ class ParseDiffTest(GitRepo):
 
     def test_path_with_space_is_scanned(self):
         # git ends the header with a tab for such names: `+++ b/a b.flix\t`.
-        self.init_repo()
         self.commit_file("def a(): Int32 = 1\n", "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file('def b(): Int32 = bug!("x")\n', "feature", path="src/a b.flix")
@@ -535,7 +525,6 @@ class ParseDiffTest(GitRepo):
     def test_paths_git_still_quotes_are_scanned(self):
         # Tabs, quotes and backslashes are C-quoted even with core.quotePath=false:
         # `+++ "b/t\tq\"b\\.flix"`. Written via the index, as Windows cannot create them.
-        self.init_repo()
         self.git("config", "core.protectNTFS", "false")  # Git for Windows rejects such names
         self.commit_file("def a(): Int32 = 1\n", "base")
         self.git("checkout", "-q", "-b", "feature")
@@ -554,13 +543,11 @@ class ParseDiffTest(GitRepo):
 class ReadSourceTest(GitRepo):
     def test_utf8_content_is_decoded_regardless_of_locale(self):
         # Decoding git output with the locale encoding (e.g. cp932) raises on these bytes.
-        self.init_repo()
         self.commit_file('// 日本語のコメント\ndef b(): Int32 = bug!("x")\n', "base")
         lines = pr_review.mask_code(pr_review.read_source("A.flix", "main"))
         self.assertIn("bug!", lines[1])
 
     def test_invalid_utf8_content_does_not_crash(self):
-        self.init_repo()
         with open("A.flix", "wb") as f:
             f.write(b'// caf\xe9\ndef b(): Int32 = bug!("x")\n')
         self.git("add", "A.flix")
@@ -571,7 +558,6 @@ class ReadSourceTest(GitRepo):
 
 class ReadOnceTest(GitRepo):
     def test_each_changed_file_is_read_from_git_once(self):
-        self.init_repo()
         self.commit_file("def a(): Int32 = 1\n", "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file("def a(): Unit \\ IO =\n    println(bug!(1))\n", "feature")
@@ -681,8 +667,6 @@ class WorkflowCheckoutTest(GitRepo):
     When the base branch has moved on, the two disagree."""
 
     def test_lines_are_read_from_head_not_merge_commit(self):
-        self.init_repo()
-
         old = "def pureFn(): Int32 = 1\n\ndef target(): Int32 = 2\n"
         self.commit_file(old, "base")
 
