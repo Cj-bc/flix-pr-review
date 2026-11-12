@@ -392,8 +392,9 @@ def removes_declaration(removed):
 
 
 def removes_only_comments(removed):
-    """True if the removed lines held nothing but comments and blank lines."""
-    return not any(l.strip() for l in mask_code("\n".join(removed)))
+    """True if the removed lines held comments and blank lines only, with at least one
+    comment: removing blank lines alone is no change to any def."""
+    return any(l.strip() for l in removed) and not any(l.strip() for l in mask_code("\n".join(removed)))
 
 
 def starts_header(lines, raw, c):

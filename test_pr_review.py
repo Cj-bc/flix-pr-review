@@ -446,6 +446,14 @@ class DeletionReportTest(GitRepo):
         self.assertNotIn("| `a` |", out)
         self.assertIn("| `b` |", out)
 
+    def test_deleting_a_blank_line_between_functions_reports_nothing(self):
+        f = 'def f(): Int32 = 1\n'
+        g = 'def g(): Unit \\ IO = println(1)\n'
+        self.commit_file(f + '\n\n' + g, "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file(f + '\n' + g, "delete a blank line")
+        self.assertNotIn("| `g` |", self.run_review())
+
     def test_deleting_function_with_doc_comment_does_not_report_neighbor(self):
         a = 'def a(): Unit \\ IO = println("a")\n'
         self.commit_file(a + '/// doc\ndef removed(): Unit \\ IO = println("r")\n', "base")
