@@ -3,6 +3,7 @@
 
 Usage: pr_review.py <base-ref> <head-ref>   (prints a markdown comment body)
 """
+import bisect
 import re
 import subprocess
 import sys
@@ -349,6 +350,12 @@ def removes_declaration(removed):
     return bool(DECL_RE.match(first)) and not is_closer(first)
 
 
+def has_between(positions, lo, hi):
+    """True if the sorted list `positions` has a value in lo..hi."""
+    k = bisect.bisect_left(positions, lo)
+    return k < len(positions) and positions[k] <= hi
+
+
 def effectful_functions(adds, sources, masked, deleted):
     found = []
     for path, added in sorted(adds.items()):
@@ -359,6 +366,7 @@ def effectful_functions(adds, sources, masked, deleted):
         lines = masked[path]
         raw = src.split("\n")
         defs = [(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
+        added_at, cut_at = sorted(added), sorted(cuts)
         outer_end = 0  # furthest end of the defs before this one
         for i, name in defs:
             start, end = def_start(lines, raw, i), def_end(lines, i, raw)
@@ -374,9 +382,9 @@ def effectful_functions(adds, sources, masked, deleted):
             last = end
             while last > start + 1 and not raw[last - 1].strip():
                 last -= 1
-            if not (any(start + 1 <= ln <= end for ln in added)
-                    or any(start + 1 <= c <= last and (c < last or not removes_declaration(cuts[c]))
-                           for c in cuts)):
+            if not (has_between(added_at, start + 1, end)
+                    or has_between(cut_at, start + 1, last - 1)
+                    or (last in cuts and last > start and not removes_declaration(cuts[last]))):
                 continue  # function not touched by this PR
             eff = signature_effect(lines, i, end)
             if eff:
