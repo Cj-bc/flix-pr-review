@@ -303,6 +303,13 @@ class GitRepo(InTempDir):
         self.git("config", "user.name", "test")
         self.git("config", "commit.gpgsign", "false")
 
+    def run_review(self):
+        """Stdout of the script comparing main with feature, as the workflow runs it."""
+        return subprocess.run(
+            [sys.executable, SCRIPT, "main", "feature"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+
     def commit_file(self, content, msg, path="A.flix"):
         if os.path.dirname(path):
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -312,17 +319,14 @@ class GitRepo(InTempDir):
         self.git("commit", "-q", "-m", msg)
 
 
-class AddedLinesTest(GitRepo):
+class DeletionReportTest(GitRepo):
     def test_deleting_whole_function_does_not_report_untouched_neighbor(self):
         self.init_repo()
         kept = 'def kept(): Unit \\ IO = println("kept")\n'
         self.commit_file('def removed(): Unit \\ IO = println("removed")\n' + kept, "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file(kept, "delete whole function")
-        out = subprocess.run(
-            [sys.executable, SCRIPT, "main", "feature"],
-            check=True, capture_output=True, text=True,
-        ).stdout
+        out = self.run_review()
         self.assertNotIn("| `kept` |", out)
 
     def test_deleting_final_function_after_blank_line_does_not_report_neighbor(self):
@@ -331,10 +335,7 @@ class AddedLinesTest(GitRepo):
         self.commit_file(kept + 'def removed(): Unit \\ IO = println("removed")\n', "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file(kept, "delete final function")
-        out = subprocess.run(
-            [sys.executable, SCRIPT, "main", "feature"],
-            check=True, capture_output=True, text=True,
-        ).stdout
+        out = self.run_review()
         self.assertNotIn("| `kept` |", out)
 
     def test_deleting_last_statement_before_blank_line_reports_function(self):
@@ -342,10 +343,7 @@ class AddedLinesTest(GitRepo):
         self.commit_file('def main(): Unit \\ IO =\n    println(1);\n    println(2)\n\n', "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file('def main(): Unit \\ IO =\n    println(1)\n\n', "delete statement")
-        out = subprocess.run(
-            [sys.executable, SCRIPT, "main", "feature"],
-            check=True, capture_output=True, text=True,
-        ).stdout
+        out = self.run_review()
         self.assertIn("| `main` |", out)
 
     def test_deleting_last_body_line_before_next_def_reports_function(self):
@@ -354,10 +352,7 @@ class AddedLinesTest(GitRepo):
             'def f(): Unit \\ IO =\n    a()\n    |> g\n    |> h\ndef k(): Int32 = 1\n', "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file('def f(): Unit \\ IO =\n    a()\n    |> g\ndef k(): Int32 = 1\n', "drop pipe")
-        out = subprocess.run(
-            [sys.executable, SCRIPT, "main", "feature"],
-            check=True, capture_output=True, text=True,
-        ).stdout
+        out = self.run_review()
         self.assertIn("| `f` |", out)
 
     def test_deleting_last_body_line_before_closing_brace_reports_function(self):
@@ -366,10 +361,7 @@ class AddedLinesTest(GitRepo):
             'mod M {\n    pub def f(): Unit \\ IO =\n        a()\n        |> g\n        |> h\n}\n', "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file('mod M {\n    pub def f(): Unit \\ IO =\n        a()\n        |> g\n}\n', "drop pipe")
-        out = subprocess.run(
-            [sys.executable, SCRIPT, "main", "feature"],
-            check=True, capture_output=True, text=True,
-        ).stdout
+        out = self.run_review()
         self.assertIn("| `f` |", out)
 
     def test_deleting_middle_function_does_not_report_either_neighbor(self):
@@ -379,10 +371,7 @@ class AddedLinesTest(GitRepo):
         self.commit_file(a + 'def removed(): Unit \\ IO = println("r")\n' + b, "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file(a + b, "delete middle function")
-        out = subprocess.run(
-            [sys.executable, SCRIPT, "main", "feature"],
-            check=True, capture_output=True, text=True,
-        ).stdout
+        out = self.run_review()
         self.assertNotIn("| `a` |", out)
         self.assertNotIn("| `b` |", out)
 
@@ -396,12 +385,11 @@ class AddedLinesTest(GitRepo):
         )
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file('def main(): Unit \\ IO =\n    println("kept")\n', "delete statement")
-        out = subprocess.run(
-            [sys.executable, SCRIPT, "main", "feature"],
-            check=True, capture_output=True, text=True,
-        ).stdout
+        out = self.run_review()
         self.assertIn("| `main` | `IO` | `A.flix:1` |", out)
 
+
+class ParseDiffTest(GitRepo):
     def test_added_line_starting_with_concat_operator(self):
         # `++ "x"` added at column 0 shows up as `+++ "x"` in the diff, which must not
         # be taken for a file header (nor dropped as one).
@@ -525,7 +513,7 @@ def step_block(workflow, name):
 def run_script(step_lines):
     """The `run: |` script of a step, dedented."""
     k = next(i for i, l in enumerate(step_lines) if l.strip() == "run: |")
-    body = [l for l in step_lines[k + 1:]]
+    body = step_lines[k + 1:]
     indent = min(len(l) - len(l.lstrip()) for l in body if l.strip())
     return "\n".join(l[indent:] for l in body) + "\n"
 
@@ -603,10 +591,7 @@ class WorkflowCheckoutTest(GitRepo):
         self.git("checkout", "-q", "--detach", "main")
         self.git("merge", "-q", "--no-edit", "feature")
 
-        out = subprocess.run(
-            [sys.executable, SCRIPT, "main", "feature"],
-            check=True, capture_output=True, text=True,
-        ).stdout
+        out = self.run_review()
 
         self.assertIn("| `bug!` | 1 |", out)  # the added bug! is counted
         self.assertNotIn("newEff", out)  # a function the PR did not touch is not listed
