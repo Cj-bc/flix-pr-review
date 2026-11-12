@@ -447,6 +447,29 @@ class DeletionReportTest(GitRepo):
         self.assertNotIn("| `a` |", out)
         self.assertIn("| `b` |", out)
 
+    def check_header_deletion(self, between, head_between):
+        """Remove `between` (annotations / doc comments of b) from between a and b."""
+        a = 'def a(): Unit \\ IO = println("a")\n'
+        b = 'def b(): Unit \\ IO = println("b")\n'
+        self.commit_file(a + between + b, "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file(a + head_between + b, "delete header lines")
+        out = self.run_review()
+        self.assertNotIn("| `a` |", out)
+        self.assertIn("| `b` |", out)
+
+    def test_deleting_a_lone_annotation_reports_the_following_function(self):
+        self.check_header_deletion('\n@Deprecated\n', '\n')
+
+    def test_deleting_doc_comment_and_annotation_reports_the_following_function(self):
+        self.check_header_deletion('\n/// doc\n@Deprecated\n', '\n')
+
+    def test_deleting_an_annotation_without_blank_line_reports_the_following_function(self):
+        self.check_header_deletion('@Deprecated\n', '')
+
+    def test_deleting_one_of_two_annotations_reports_the_following_function(self):
+        self.check_header_deletion('@Deprecated\n@Test\n', '@Test\n')
+
     def test_deleting_a_blank_line_between_functions_reports_nothing(self):
         f = 'def f(): Int32 = 1\n'
         g = 'def g(): Unit \\ IO = println(1)\n'

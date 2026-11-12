@@ -391,11 +391,11 @@ def removes_declaration(code):
     return bool(DECL_RE.match(first)) and not is_closer(first)
 
 
-def removes_only_comments(removed, code):
-    """True if the removed lines held comments and blank lines only, with at least one
-    comment: removing blank lines alone is no change to any def. `code` is `removed`
-    masked."""
-    return any(l.strip() for l in removed) and not any(l.strip() for l in code)
+def removes_only_header(removed, code):
+    """True if the removed lines held only comments, annotations and blank lines, with
+    at least one of the former: removing blank lines alone is no change to any def.
+    `code` is `removed` masked."""
+    return any(l.strip() for l in removed) and all(not l.strip() or is_annotation(l) for l in code)
 
 
 def starts_header(lines, raw, c):
@@ -425,9 +425,9 @@ def effectful_functions(adds, sources, masked, deleted):
             offsets.append(offsets[-1] + len(l) + 1)
         defs = [(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
         removed_code = {c: mask_code("\n".join(removed)) for c, removed in cuts.items()}
-        # removed comments right before a def are its doc comment, not the previous body
+        # removed comments / annotations right before a def are its header, not the previous body
         header_cuts = {c for c, removed in cuts.items()
-                       if c < len(lines) and removes_only_comments(removed, removed_code[c])
+                       if c < len(lines) and removes_only_header(removed, removed_code[c])
                        and starts_header(lines, raw, c)}
         added_at, header_at = sorted(added), sorted(header_cuts)
         cuts = {c: code for c, code in removed_code.items() if c not in header_cuts}
