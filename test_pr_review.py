@@ -28,16 +28,14 @@ class InTempDir(unittest.TestCase):
         os.chdir(self._old_cwd)
         self._tmp.cleanup()
 
+
+class EffectfulFunctionsTest(unittest.TestCase):
     def effectful(self, src, added_lines):
         """Run effectful_functions on a single file whose given (1-based) lines are added."""
-        with open("A.flix", "w", encoding="utf-8") as f:
-            f.write(src)
         adds = {"A.flix": {ln: "" for ln in added_lines}}
         found = pr_review.effectful_functions(adds, {"A.flix": src}, {"A.flix": pr_review.mask_code(src)}, {})
         return [(name, eff) for _, _, name, eff in found]
 
-
-class EffectfulFunctionsTest(InTempDir):
     def test_unindented_use_expression_does_not_end_function(self):
         # `use ...; expr` is a body expression, not a sibling declaration.
         src = (
