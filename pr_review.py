@@ -369,6 +369,8 @@ def body_end(text, k, stop):
             depth += 1
         elif ch in ")]}":
             depth -= 1
+            if depth < 0:
+                return None  # the enclosing block closes before the def is terminated
         elif (stmt is None and depth == 0 and is_body_eq(text, k)) or (
                 ch == ";" and depth <= 0 and stmt is not None and BINDING_RE.match(text, stmt, k)):
             stmt = k + 1
@@ -431,11 +433,11 @@ def effectful_functions(adds, sources, masked, deleted):
         cut_at = sorted(cuts)
         outer_end = 0  # furthest end of the defs before this one
         for i, name in defs:
-            start, end = def_start(lines, raw, i), def_end(lines, i, raw)
-            nested = i < outer_end
-            outer_end = max(outer_end, end)
-            if nested:
-                end = local_def_end(text, offsets, i, end)  # nested in another def's body
+            start = def_start(lines, raw, i)
+            if i < outer_end:
+                end = local_def_end(text, offsets, i, outer_end)  # nested in another def's body
+            else:
+                end = outer_end = def_end(lines, i, raw)
             # a deletion between lines c and c+1 changes the def only if line c is real
             # content of it: blank lines trailing the def are only a separator that a
             # deleted next def may leave behind. A cut right after the def's last line
