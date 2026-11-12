@@ -381,18 +381,20 @@ def body_end(text, k, stop):
     return None
 
 
-def removes_declaration(removed):
-    """True if the first real code line of the removed lines starts a declaration, i.e.
-    a whole neighbouring def (after its doc comment, if any) was deleted. Comments
-    and blank lines are skipped: a removed trailing comment belongs to the body."""
-    first = next((l.strip() for l in mask_code("\n".join(removed)) if l.strip()), "")
+def removes_declaration(code):
+    """True if the first real code line of the removed lines (`code`: masked, so
+    comments are blank) starts a declaration, i.e. a whole neighbouring def (after
+    its doc comment, if any) was deleted. A removed trailing comment belongs to the
+    body."""
+    first = next((l.strip() for l in code if l.strip()), "")
     return bool(DECL_RE.match(first)) and not is_closer(first)
 
 
-def removes_only_comments(removed):
+def removes_only_comments(removed, code):
     """True if the removed lines held comments and blank lines only, with at least one
-    comment: removing blank lines alone is no change to any def."""
-    return any(l.strip() for l in removed) and not any(l.strip() for l in mask_code("\n".join(removed)))
+    comment: removing blank lines alone is no change to any def. `code` is `removed`
+    masked."""
+    return any(l.strip() for l in removed) and not any(l.strip() for l in code)
 
 
 def starts_header(lines, raw, c):
@@ -420,12 +422,14 @@ def effectful_functions(adds, sources, masked, deleted):
         offsets = [0]  # offset in `text` of each line
         for l in lines[:-1]:
             offsets.append(offsets[-1] + len(l) + 1)
-        defs =[(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
+        defs = [(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
+        removed_code = {c: mask_code("\n".join(removed)) for c, removed in cuts.items()}
         # removed comments right before a def are its doc comment, not the previous body
         header_cuts = {c for c, removed in cuts.items()
-                       if c < len(lines) and removes_only_comments(removed) and starts_header(lines, raw, c)}
+                       if c < len(lines) and removes_only_comments(removed, removed_code[c])
+                       and starts_header(lines, raw, c)}
         added_at, header_at = sorted(added), sorted(header_cuts)
-        cuts = {c: removed for c, removed in cuts.items() if c not in header_cuts}
+        cuts = {c: code for c, code in removed_code.items() if c not in header_cuts}
         cut_at = sorted(cuts)
         outer_end = 0  # furthest end of the defs before this one
         for i, name in defs:
