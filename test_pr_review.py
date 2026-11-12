@@ -144,6 +144,21 @@ class EffectfulFunctionsTest(unittest.TestCase):
         self.assertEqual(self.effectful(src, [2]), [("g", "IO")])
         self.assertEqual(self.effectful(src, [1]), [("f", "IO")])
 
+    def test_three_level_local_defs_end_at_their_own_semicolons(self):
+        # `inner`'s body has its own `let ...;` and `...;`; neither ends `helper`.
+        src = (
+            "def main(): Unit \\ IO =\n"
+            "    def helper(): Unit \\ IO =\n"
+            "        def inner(): Int32 =\n"
+            "            let x = 1;\n"
+            "            x;\n"
+            "        println(inner());\n"
+            "        println(2);\n"
+            "    helper()\n"
+        )
+        self.assertEqual(self.effectful(src, [6]), [("main", "IO"), ("helper", "IO")])
+        self.assertEqual(self.effectful(src, [8]), [("main", "IO")])
+
     def test_def_after_opening_brace_on_same_line_is_recognized(self):
         src = (
             "mod M { pub def f(): Unit \\ IO = println(1) }\n"

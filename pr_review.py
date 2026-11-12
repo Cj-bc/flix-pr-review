@@ -329,7 +329,7 @@ def def_end(lines, i, raw=None):
     return len(lines)
 
 
-BINDING_RE = re.compile(r"\s*(?:let|use)(?![\w$'])|" + DEF_RE.pattern)
+BINDING_RE = re.compile(r"\s*(?:let|use)(?![\w$'])")
 
 
 def local_def_end(lines, i, limit):
@@ -339,19 +339,33 @@ def local_def_end(lines, i, limit):
     not to this def. Comments and strings are already masked. Without such a `;`,
     the def runs to `limit`."""
     text = "\n".join(lines[i:limit])
+    end = body_end(text, 0)
+    return limit if end is None else i + text.count("\n", 0, end) + 1
+
+
+def body_end(text, k):
+    """Offset just past the `;` that terminates the local def whose text starts at k,
+    or None. A nested def at the start of a body statement is skipped by recursion,
+    so the `;`s of its own body are not mistaken for this def's."""
     depth, stmt = 0, None  # stmt: start of the current body statement, once the body began
-    for k, ch in enumerate(text):
+    while k < len(text):
+        ch = text[k]
         if ch in "([{":
             depth += 1
         elif ch in ")]}":
             depth -= 1
-        elif stmt is None and depth == 0 and is_body_eq(text, k):
+        elif (stmt is None and depth == 0 and is_body_eq(text, k)) or (
+                ch == ";" and depth <= 0 and stmt is not None and BINDING_RE.match(text[stmt:k])):
             stmt = k + 1
+            while DEF_RE.match(text[stmt:]):  # the next statement is a nested def
+                stmt = body_end(text, stmt)
+                if stmt is None:
+                    return None
+            k = stmt - 1
         elif ch == ";" and depth <= 0 and stmt is not None:
-            if not BINDING_RE.match(text[stmt:k]):
-                return i + text.count("\n", 0, k) + 1
-            stmt = k + 1
-    return limit
+            return k + 1
+        k += 1
+    return None
 
 
 def removes_declaration(removed):
