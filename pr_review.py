@@ -47,11 +47,6 @@ def header_path(name):
     return name[2:] if name.startswith("b/") else None
 
 
-def added_lines(base, head):
-    """Return {path: {line_no: text}} for lines added in .flix files."""
-    return parse_diff(base, head)[0]
-
-
 def parse_diff(base, head):
     """Return (added, deleted_at) for .flix files.
 
@@ -191,11 +186,6 @@ def read_source(path, ref=None):
         return git("show", f"{ref}:{path}")
     except (OSError, subprocess.CalledProcessError):
         return None  # deleted file
-
-
-def read_masked(path, ref=None):
-    src = read_source(path, ref)
-    return None if src is None else mask_code(src)
 
 
 OP_CHARS = "=!<>:+-*/&|^~?%"
@@ -351,14 +341,14 @@ def removes_declaration(removed):
     return first.startswith(("//", "/*")) or bool(DECL_RE.match(first) and first[0] not in "})]")
 
 
-def effectful_functions(adds, ref=None, masked=None, sources=None, deleted=None):
+def effectful_functions(adds, sources, masked, deleted):
     found = []
     for path, added in sorted(adds.items()):
-        cuts = (deleted or {}).get(path, set())
-        src = sources[path] if sources is not None else read_source(path, ref)
+        cuts = deleted.get(path, {})
+        src = sources[path]
         if src is None:
             continue
-        lines = masked[path] if masked is not None else mask_code(src)
+        lines = masked[path]
         raw = src.split("\n")
         defs = [(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
         ends = [def_end(lines, i, raw) for i, _ in defs]
@@ -384,10 +374,10 @@ def effectful_functions(adds, ref=None, masked=None, sources=None, deleted=None)
     return found
 
 
-def count_forbidden(adds, ref=None, masked=None):
+def count_forbidden(adds, masked):
     hits = {k: [] for k in FORBIDDEN}
     for path, added in sorted(adds.items()):
-        lines = masked[path] if masked is not None else read_masked(path, ref)
+        lines = masked[path]
         if lines is None:
             continue
         for ln in sorted(added):
@@ -405,8 +395,8 @@ def main():
     adds, deleted = parse_diff(base, head)
     sources = {path: read_source(path, head) for path in adds}
     masked = {path: None if src is None else mask_code(src) for path, src in sources.items()}
-    funcs = effectful_functions(adds, head, masked, sources, deleted)
-    hits = count_forbidden(adds, head, masked)
+    funcs = effectful_functions(adds, sources, masked, deleted)
+    hits = count_forbidden(adds, masked)
 
     out = [MARKER, "## 🤖 定型レビュー (追加差分)", ""]
     out.append(f"対象コミット: `{git('rev-parse', '--short', head).strip()}`")

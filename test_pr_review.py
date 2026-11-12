@@ -33,7 +33,8 @@ class InTempDir(unittest.TestCase):
         with open("A.flix", "w", encoding="utf-8") as f:
             f.write(src)
         adds = {"A.flix": {ln: "" for ln in added_lines}}
-        return [(name, eff) for _, _, name, eff in pr_review.effectful_functions(adds)]
+        found = pr_review.effectful_functions(adds, {"A.flix": src}, {"A.flix": pr_review.mask_code(src)}, {})
+        return [(name, eff) for _, _, name, eff in found]
 
 
 class EffectfulFunctionsTest(InTempDir):
@@ -387,7 +388,7 @@ class AddedLinesTest(GitRepo):
 
     def test_deletion_only_body_change_reports_effectful_function(self):
         # Use real commits and the public CLI: deleted lines are absent from
-        # added_lines, but the surviving function has still changed.
+        # the added lines, but the surviving function has still changed.
         self.init_repo()
         self.commit_file(
             'def main(): Unit \\ IO =\n    println("removed");\n    println("kept")\n',
@@ -414,7 +415,7 @@ class AddedLinesTest(GitRepo):
             'def b(): Int32 = bug!("x")\n',
             "feature",
         )
-        adds = pr_review.added_lines("main", "feature")
+        adds = pr_review.parse_diff("main", "feature")[0]
         self.assertEqual(sorted(adds["A.flix"]), [1, 2, 3, 4])
         self.assertEqual(adds["A.flix"][4], 'def b(): Int32 = bug!("x")')
 
@@ -424,7 +425,7 @@ class AddedLinesTest(GitRepo):
         self.commit_file("def a(): Int32 = 1\n", "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file('def b(): Int32 = bug!("x")\n', "feature", path="src/日本語.flix")
-        adds = pr_review.added_lines("main", "feature")
+        adds = pr_review.parse_diff("main", "feature")[0]
         self.assertEqual(adds, {"src/日本語.flix": {1: 'def b(): Int32 = bug!("x")'}})
 
     def test_path_with_space_is_scanned(self):
@@ -433,9 +434,9 @@ class AddedLinesTest(GitRepo):
         self.commit_file("def a(): Int32 = 1\n", "base")
         self.git("checkout", "-q", "-b", "feature")
         self.commit_file('def b(): Int32 = bug!("x")\n', "feature", path="src/a b.flix")
-        adds = pr_review.added_lines("main", "feature")
+        adds = pr_review.parse_diff("main", "feature")[0]
         self.assertEqual(adds, {"src/a b.flix": {1: 'def b(): Int32 = bug!("x")'}})
-        self.assertIsNotNone(pr_review.read_masked("src/a b.flix", "feature"))
+        self.assertIsNotNone(pr_review.read_source("src/a b.flix", "feature"))
 
     def test_paths_git_still_quotes_are_scanned(self):
         # Tabs, quotes and backslashes are C-quoted even with core.quotePath=false:
@@ -452,16 +453,16 @@ class AddedLinesTest(GitRepo):
         for p in paths:
             self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{p}")
         self.git("commit", "-q", "-m", "feature")
-        adds = pr_review.added_lines("main", "feature")
+        adds = pr_review.parse_diff("main", "feature")[0]
         self.assertEqual(adds, {p: {1: 'def b(): Int32 = bug!("x")'} for p in paths})
 
 
-class ReadMaskedTest(GitRepo):
+class ReadSourceTest(GitRepo):
     def test_utf8_content_is_decoded_regardless_of_locale(self):
         # Decoding git output with the locale encoding (e.g. cp932) raises on these bytes.
         self.init_repo()
         self.commit_file('// 日本語のコメント\ndef b(): Int32 = bug!("x")\n', "base")
-        lines = pr_review.read_masked("A.flix", "main")
+        lines = pr_review.mask_code(pr_review.read_source("A.flix", "main"))
         self.assertIn("bug!", lines[1])
 
     def test_invalid_utf8_content_does_not_crash(self):
@@ -470,7 +471,7 @@ class ReadMaskedTest(GitRepo):
             f.write(b'// caf\xe9\ndef b(): Int32 = bug!("x")\n')
         self.git("add", "A.flix")
         self.git("commit", "-q", "-m", "latin-1")
-        lines = pr_review.read_masked("A.flix", "main")
+        lines = pr_review.mask_code(pr_review.read_source("A.flix", "main"))
         self.assertIn("bug!", lines[1])
 
 
