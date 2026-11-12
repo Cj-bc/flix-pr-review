@@ -434,6 +434,17 @@ class DeletionReportTest(GitRepo):
         self.commit_file('def f(): Unit \\ IO =\n    println(1)\ndef k(): Int32 = 1\n', "drop note")
         self.assertIn("| `f` |", self.run_review())
 
+    def test_deleting_doc_comment_between_functions_reports_the_following_one(self):
+        self.init_repo()
+        a = 'def a(): Unit \\ IO = println("a")\n'
+        b = 'def b(): Unit \\ IO = println("b")\n'
+        self.commit_file(a + '/// doc\n' + b, "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file(a + b, "delete doc comment")
+        out = self.run_review()
+        self.assertNotIn("| `a` |", out)
+        self.assertIn("| `b` |", out)
+
     def test_deleting_function_with_doc_comment_does_not_report_neighbor(self):
         self.init_repo()
         a = 'def a(): Unit \\ IO = println("a")\n'

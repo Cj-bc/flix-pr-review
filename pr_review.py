@@ -376,6 +376,17 @@ def removes_declaration(removed):
     return bool(DECL_RE.match(first)) and not is_closer(first)
 
 
+def removes_only_comments(removed):
+    """True if the removed lines held nothing but comments and blank lines."""
+    return not any(l.strip() for l in mask_code("\n".join(removed)))
+
+
+def starts_header(lines, raw, c):
+    """True if the line after a cut at c starts the next def's header: the def itself,
+    an annotation or a doc comment."""
+    return bool(DEF_RE.match(lines[c]) or is_annotation(lines[c]) or (raw[c].strip() and not lines[c].strip()))
+
+
 def has_between(positions, lo, hi):
     """True if the sorted list `positions` has a value in lo..hi."""
     k = bisect.bisect_left(positions, lo)
@@ -392,7 +403,12 @@ def effectful_functions(adds, sources, masked, deleted):
         lines = masked[path]
         raw = src.split("\n")
         defs = [(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
-        added_at, cut_at = sorted(added), sorted(cuts)
+        # removed comments right before a def are its doc comment, not the previous body
+        header_cuts = {c for c, removed in cuts.items()
+                       if c < len(lines) and removes_only_comments(removed) and starts_header(lines, raw, c)}
+        added_at, header_at = sorted(added), sorted(header_cuts)
+        cuts = {c: removed for c, removed in cuts.items() if c not in header_cuts}
+        cut_at = sorted(cuts)
         outer_end = 0  # furthest end of the defs before this one
         for i, name in defs:
             start, end = def_start(lines, raw, i), def_end(lines, i, raw)
@@ -410,7 +426,8 @@ def effectful_functions(adds, sources, masked, deleted):
                 last -= 1
             if not (has_between(added_at, start + 1, end)
                     or has_between(cut_at, start + 1, last - 1)
-                    or (last in cuts and last > start and not removes_declaration(cuts[last]))):
+                    or (last in cuts and last > start and not removes_declaration(cuts[last]))
+                    or has_between(header_at, start, i)):
                 continue  # function not touched by this PR
             eff = signature_effect(lines, i, end)
             if eff:
