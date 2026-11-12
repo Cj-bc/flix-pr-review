@@ -21,9 +21,7 @@ MODIFIERS = r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
 # Known limitation of this line-based heuristic: only the first def on a line is
 # recognised, so `mod M { def f() ... def g() ... }` reports only f.
 DECL_HEAD = r"(?:" + MODIFIERS + r"(?:mod|instance|trait|eff|struct)(?![\w$'])[^{};]*\{\s*)?"
-DEF_PATTERN = r"\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$']*)"
-DEF_RE = re.compile("^" + DEF_PATTERN)
-DEF_AT_RE = re.compile(DEF_PATTERN)  # for match(text, pos): `^` would only match at 0
+DEF_RE = re.compile(r"\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$']*)")
 DECL_HEAD_RE = re.compile(r"^\s*" + DECL_HEAD)
 
 
@@ -374,7 +372,7 @@ def body_end(text, k, stop):
         elif (stmt is None and depth == 0 and is_body_eq(text, k)) or (
                 ch == ";" and depth <= 0 and stmt is not None and BINDING_RE.match(text, stmt, k)):
             stmt = k + 1
-            while DEF_AT_RE.match(text, stmt):  # the next statement is a nested def
+            while DEF_RE.match(text, stmt):  # the next statement is a nested def
                 stmt = body_end(text, stmt, stop)
                 if stmt is None:
                     return None
