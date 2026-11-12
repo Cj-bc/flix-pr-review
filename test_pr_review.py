@@ -126,6 +126,17 @@ class EffectfulFunctionsTest(InTempDir):
                 self.assertEqual(self.effectful(src, [last]), [("main", "IO"), ("helper", "IO")])
                 self.assertEqual(self.effectful(src, [last + 1]), [("main", "IO")])
 
+    def test_unindented_local_def_does_not_end_enclosing_function(self):
+        # Flix does not need indentation: `helper` is local to `main`, so the change
+        # on line 3 belongs to `main` only.
+        src = (
+            "def main(): Unit \\ IO =\n"
+            "def helper(): Unit \\ IO = println(1);\n"
+            "helper()\n"
+        )
+        self.assertEqual(self.effectful(src, [3]), [("main", "IO")])
+        self.assertEqual(self.effectful(src, [2]), [("main", "IO"), ("helper", "IO")])
+
     def test_indented_sibling_def_is_not_local_to_complete_def(self):
         # `f`'s body is complete on its line, so the indented `g` cannot be local to it.
         src = (

@@ -278,6 +278,10 @@ def def_start(lines, raw, i):
     return i
 
 
+def is_closer(line):
+    return line.lstrip()[:1] in ("}", ")", "]")
+
+
 def continues(lines, i, j):
     """True if the code before line j (a declaration start at depth 0) leaves the def
     starting at line i open: its last line ends in `=`, `;`, `,` or an operator, so
@@ -291,17 +295,18 @@ def continues(lines, i, j):
 
 def def_end(lines, i, raw=None):
     """Index (exclusive) where the def starting at line i ends: the first later
-    line, outside open brackets and indented no deeper than the def, that starts
-    another declaration or closes the enclosing block. Indentation alone does not
-    end a body (Flix accepts an unindented body); local defs inside the body are
-    indented deeper, so they do not cut the enclosing function short. When that
-    line starts the next def, its leading doc comment and annotations belong to
-    it, not to this def."""
+    line, outside open brackets, that starts another declaration or closes the
+    enclosing block. Indentation does not decide this (Flix accepts an unindented
+    body and an unindented local def): a declaration inside the body follows a line
+    that leaves the def open (see continues), so it does not cut the enclosing
+    function short; a closing bracket must also be indented no deeper than the def.
+    When that line starts the next def, its leading doc comment and annotations
+    belong to it, not to this def."""
     base = indent_of(lines[i])
     depth = bracket_delta(lines[i])
     for j in range(i + 1, len(lines)):
         if depth <= 0 and DECL_RE.match(lines[j]) and (
-                indent_of(lines[j]) <= base or not continues(lines, i, j)):
+                not continues(lines, i, j) or (is_closer(lines[j]) and indent_of(lines[j]) <= base)):
             if raw is not None and (DEF_RE.match(lines[j]) or is_annotation(lines[j])):
                 return max(def_start(lines, raw, j), i + 1)
             return j
