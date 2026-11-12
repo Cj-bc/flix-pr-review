@@ -323,6 +323,30 @@ class AddedLinesTest(GitRepo):
         ).stdout
         self.assertIn("| `main` |", out)
 
+    def test_deleting_last_body_line_before_next_def_reports_function(self):
+        self.init_repo()
+        self.commit_file(
+            'def f(): Unit \\ IO =\n    a()\n    |> g\n    |> h\ndef k(): Int32 = 1\n', "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file('def f(): Unit \\ IO =\n    a()\n    |> g\ndef k(): Int32 = 1\n', "drop pipe")
+        out = subprocess.run(
+            [sys.executable, SCRIPT, "main", "feature"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertIn("| `f` |", out)
+
+    def test_deleting_last_body_line_before_closing_brace_reports_function(self):
+        self.init_repo()
+        self.commit_file(
+            'mod M {\n    pub def f(): Unit \\ IO =\n        a()\n        |> g\n        |> h\n}\n', "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file('mod M {\n    pub def f(): Unit \\ IO =\n        a()\n        |> g\n}\n', "drop pipe")
+        out = subprocess.run(
+            [sys.executable, SCRIPT, "main", "feature"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertIn("| `f` |", out)
+
     def test_deleting_middle_function_does_not_report_either_neighbor(self):
         self.init_repo()
         a = 'def a(): Unit \\ IO = println("a")\n'

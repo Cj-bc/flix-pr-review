@@ -56,12 +56,13 @@ def parse_diff(base, head):
     """Return (added, deleted_at) for .flix files.
 
     added:      {path: {line_no: text}} for lines added in the head.
-    deleted_at: {path: {c}} for deletion-only hunks: lines were removed between head
-                lines c and c+1 (c may be 0), so a function whose body only lost
-                lines still counts as changed.
+    deleted_at: {path: {c: [removed lines]}} for deletion-only hunks: lines were
+                removed between head lines c and c+1 (c may be 0), so a function
+                whose body only lost lines still counts as changed.
     """
     out = git("-c", "core.quotePath=false", "diff", "-U0", "--no-color", f"{base}...{head}", "--", "*.flix")
     result, deleted, path, new_ln = {}, {}, None, 0
+    removed = None  # removed lines of the current deletion-only hunk
     in_header = False  # "+++"/"---" are file headers only between "diff --git" and the first "@@"
     for line in out.splitlines():
         if line.startswith("diff --git "):
@@ -74,8 +75,11 @@ def parse_diff(base, head):
             in_header = False
             m = re.search(r"\+(\d+)(?:,(\d+))?", line)
             new_ln = int(m.group(1))
+            removed = None
             if path and m.group(2) == "0":  # deletion only: "+c,0" means after line c
-                deleted.setdefault(path, set()).add(new_ln)
+                removed = deleted.setdefault(path, {}).setdefault(new_ln, [])
+        elif removed is not None and not in_header and line.startswith("-"):
+            removed.append(line[1:])
         elif path and not in_header and line.startswith("+"):
             result[path][new_ln] = line[1:]
             new_ln += 1
@@ -319,6 +323,13 @@ def local_def_end(lines, i, limit):
     return limit
 
 
+def removes_declaration(removed):
+    """True if the removed lines start with a comment or a declaration, i.e. a whole
+    neighbouring def (with its doc comment or annotations) was deleted."""
+    first = next((l.strip() for l in removed if l.strip()), "")
+    return first.startswith(("//", "/*")) or bool(DECL_RE.match(first) and first[0] not in "})]")
+
+
 def effectful_functions(adds, ref=None, masked=None, sources=None, deleted=None):
     found = []
     for path, added in sorted(adds.items()):
@@ -334,15 +345,17 @@ def effectful_functions(adds, ref=None, masked=None, sources=None, deleted=None)
             start, end = def_start(lines, raw, i), ends[k]
             if any(j < i < ends[n] for n, (j, _) in enumerate(defs[:k])):
                 end = local_def_end(lines, i, end)  # nested in another def's body
-            # a deletion between lines c and c+1 changes the def only if both lie in it,
-            # so removing a whole neighbouring def does not touch this one. Line c must
-            # also be real content: blank lines trailing the def are only a separator
-            # that a deleted next def may leave behind.
+            # a deletion between lines c and c+1 changes the def only if line c is real
+            # content of it: blank lines trailing the def are only a separator that a
+            # deleted next def may leave behind. A cut right after the def's last line
+            # is also a deleted trailing body line, unless what was removed is a whole
+            # neighbouring declaration.
             last = end
             while last > start + 1 and not raw[last - 1].strip():
                 last -= 1
             if not (any(start + 1 <= ln <= end for ln in added)
-                    or any(start + 1 <= c <= last and c + 1 <= end for c in cuts)):
+                    or any(start + 1 <= c <= last and (c < last or not removes_declaration(cuts[c]))
+                           for c in cuts)):
                 continue  # function not touched by this PR
             eff = signature_effect(lines, i, end)
             if eff:
