@@ -262,11 +262,12 @@ def bracket_delta(line):
 
 
 # A line that starts the next declaration, or closes the enclosing block. Flix does
-# not delimit a body by indentation, so only these lines can end a def. `use` is not
-# listed: `use X; expr` is also a body expression.
+# not delimit a body by indentation, so only these lines can end a def. `use` and
+# `import` are not listed: `use X; expr` is also a body expression, and imports
+# normally precede the defs anyway.
 DECL_RE = re.compile(
     r"^\s*(?:[})\]]|@|(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
-    r"(?:def|law|enum|restrictable|type|trait|instance|eff|mod|struct|import)(?![\w$']))"
+    r"(?:def|law|enum|restrictable|type|trait|instance|eff|mod|struct)(?![\w$']))"
 )
 
 

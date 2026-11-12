@@ -259,6 +259,20 @@ class AddedLinesTest(GitRepo):
         ).stdout
         self.assertNotIn("| `kept` |", out)
 
+    def test_deleting_middle_function_does_not_report_either_neighbor(self):
+        self.init_repo()
+        a = 'def a(): Unit \\ IO = println("a")\n'
+        b = 'def b(): Unit \\ IO = println("b")\n'
+        self.commit_file(a + 'def removed(): Unit \\ IO = println("r")\n' + b, "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file(a + b, "delete middle function")
+        out = subprocess.run(
+            [sys.executable, SCRIPT, "main", "feature"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertNotIn("| `a` |", out)
+        self.assertNotIn("| `b` |", out)
+
     def test_deletion_only_body_change_reports_effectful_function(self):
         # Use real commits and the public CLI: deleted lines are absent from
         # added_lines, but the surviving function has still changed.
