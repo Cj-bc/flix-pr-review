@@ -375,6 +375,23 @@ class DeletionReportTest(GitRepo):
         out = self.run_review()
         self.assertIn("| `f` |", out)
 
+    def test_deleting_trailing_comment_and_body_line_reports_function(self):
+        self.init_repo()
+        self.commit_file(
+            'def f(): Unit \\ IO =\n    println(1)\n    // trailing note\n    |> identity\n'
+            'def k(): Int32 = 1\n', "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file('def f(): Unit \\ IO =\n    println(1)\ndef k(): Int32 = 1\n', "drop note")
+        self.assertIn("| `f` |", self.run_review())
+
+    def test_deleting_function_with_doc_comment_does_not_report_neighbor(self):
+        self.init_repo()
+        a = 'def a(): Unit \\ IO = println("a")\n'
+        self.commit_file(a + '/// doc\ndef removed(): Unit \\ IO = println("r")\n', "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_file(a, "delete documented function")
+        self.assertNotIn("| `a` |", self.run_review())
+
     def test_deleting_middle_function_does_not_report_either_neighbor(self):
         self.init_repo()
         a = 'def a(): Unit \\ IO = println("a")\n'

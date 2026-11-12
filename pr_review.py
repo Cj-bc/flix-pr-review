@@ -340,10 +340,11 @@ def local_def_end(lines, i, limit):
 
 
 def removes_declaration(removed):
-    """True if the removed lines start with a comment or a declaration, i.e. a whole
-    neighbouring def (with its doc comment or annotations) was deleted."""
-    first = next((l.strip() for l in removed if l.strip()), "")
-    return first.startswith(("//", "/*")) or bool(DECL_RE.match(first) and first[0] not in "})]")
+    """True if the first real code line of the removed lines starts a declaration, i.e.
+    a whole neighbouring def (after its doc comment, if any) was deleted. Comments
+    and blank lines are skipped: a removed trailing comment belongs to the body."""
+    first = next((l.strip() for l in mask_code("\n".join(removed)) if l.strip()), "")
+    return bool(DECL_RE.match(first)) and not is_closer(first)
 
 
 def effectful_functions(adds, sources, masked, deleted):
