@@ -125,6 +125,15 @@ class EffectfulFunctionsTest(InTempDir):
                 self.assertEqual(self.effectful(src, [last]), [("main", "IO"), ("helper", "IO")])
                 self.assertEqual(self.effectful(src, [last + 1]), [("main", "IO")])
 
+    def test_indented_sibling_def_is_not_local_to_complete_def(self):
+        # `f`'s body is complete on its line, so the indented `g` cannot be local to it.
+        src = (
+            "def f(): Unit \\ IO = println(1)\n"
+            "    def g(): Unit \\ IO = println(2)\n"
+        )
+        self.assertEqual(self.effectful(src, [2]), [("g", "IO")])
+        self.assertEqual(self.effectful(src, [1]), [("f", "IO")])
+
     def test_same_line_annotations_are_recognized(self):
         src = (
             "@Test def a(): Unit \\ Assert = println(1)\n"

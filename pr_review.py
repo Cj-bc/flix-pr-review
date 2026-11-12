@@ -288,6 +288,17 @@ def def_start(lines, raw, i):
     return i
 
 
+def continues(lines, i, j):
+    """True if the code before line j (a declaration start at depth 0) leaves the def
+    starting at line i open: its last line ends in `=`, `;`, `,` or an operator, so
+    a following def is local to the body. A body that is complete on its line cannot
+    contain the next def, however deeply that is indented."""
+    k = j - 1
+    while k > i and (not lines[k].strip() or is_annotation(lines[k])):
+        k -= 1
+    return lines[k].rstrip().endswith(tuple(OP_CHARS + ";,\\"))
+
+
 def def_end(lines, i, raw=None):
     """Index (exclusive) where the def starting at line i ends: the first later
     line, outside open brackets and indented no deeper than the def, that starts
@@ -299,7 +310,8 @@ def def_end(lines, i, raw=None):
     base = indent_of(lines[i])
     depth = bracket_delta(lines[i])
     for j in range(i + 1, len(lines)):
-        if depth <= 0 and indent_of(lines[j]) <= base and DECL_RE.match(lines[j]):
+        if depth <= 0 and DECL_RE.match(lines[j]) and (
+                indent_of(lines[j]) <= base or not continues(lines, i, j)):
             if raw is not None and (DEF_RE.match(lines[j]) or is_annotation(lines[j])):
                 return max(def_start(lines, raw, j), i + 1)
             return j
