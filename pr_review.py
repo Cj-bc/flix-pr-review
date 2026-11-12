@@ -21,6 +21,9 @@ MODIFIERS = r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
 # Known limitation of this line-based heuristic: only the first def on a line is
 # recognised, so `mod M { def f() ... def g() ... }` reports only f. The `def` keyword
 # and the name must also share a line (`def` / newline / `f(): ...` is not recognised).
+# Expressions are not parsed, so an unbraced `if`/`else` branch holding a local def or
+# a `let`/`use` binding (a line ending in `if (c)`, or `if (c) let x = 1; e else e2`)
+# can end the enclosing def early. Brace such branches to keep the attribution exact.
 DECL_HEAD = r"(?:" + MODIFIERS + r"(?:mod|instance|trait|eff|struct)(?![\w$'])[^{};]*\{\s*)?"
 DEF_RE = re.compile(r"\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$']*)")
 DECL_HEAD_RE = re.compile(r"^\s*" + DECL_HEAD)
