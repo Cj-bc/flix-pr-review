@@ -436,8 +436,8 @@ def effectful_functions(adds, sources, masked, deleted):
                        if c < len(lines) and removes_only_header(removed, removed_code[c])
                        and starts_header(lines, raw, c)}
         added_at, header_at = sorted(added), sorted(header_cuts)
-        cuts = {c: code for c, code in removed_code.items() if c not in header_cuts}
-        cut_at = sorted(cuts)
+        body_cuts = {c: code for c, code in removed_code.items() if c not in header_cuts}
+        cut_at = sorted(body_cuts)
         outer_end = 0  # furthest end of the defs before this one
         for i, name in defs:
             start = def_start(lines, raw, i)
@@ -455,7 +455,7 @@ def effectful_functions(adds, sources, masked, deleted):
                 last -= 1
             if not (has_between(added_at, start + 1, end)
                     or has_between(cut_at, start + 1, last - 1)
-                    or (last in cuts and last > start and not removes_declaration(cuts[last]))
+                    or (last in body_cuts and last > start and not removes_declaration(body_cuts[last]))
                     or has_between(header_at, start, i)):
                 continue  # function not touched by this PR
             eff = signature_effect(lines, i, end)
