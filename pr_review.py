@@ -303,6 +303,22 @@ def def_end(lines, i, raw=None):
     return len(lines)
 
 
+def local_def_end(lines, i, limit):
+    """Index (exclusive) where the local def starting at line i ends: just after the
+    `;` that terminates its body, i.e. the first one outside open brackets. Comments
+    and strings are already masked. Without such a `;`, the def runs to `limit`."""
+    depth = 0
+    for j in range(i, limit):
+        for ch in lines[j]:
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+            elif ch == ";" and depth <= 0:
+                return j + 1
+    return limit
+
+
 def effectful_functions(adds, ref=None, masked=None, sources=None, deleted=None):
     found = []
     for path, added in sorted(adds.items()):
@@ -313,8 +329,11 @@ def effectful_functions(adds, ref=None, masked=None, sources=None, deleted=None)
         lines = masked[path] if masked is not None else mask_code(src)
         raw = src.split("\n")
         defs = [(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
-        for i, name in defs:
-            start, end = def_start(lines, raw, i), def_end(lines, i, raw)
+        ends = [def_end(lines, i, raw) for i, _ in defs]
+        for k, (i, name) in enumerate(defs):
+            start, end = def_start(lines, raw, i), ends[k]
+            if any(j < i < ends[n] for n, (j, _) in enumerate(defs[:k])):
+                end = local_def_end(lines, i, end)  # nested in another def's body
             # a deletion between lines c and c+1 changes the def only if both lie in it,
             # so removing a whole neighbouring def does not touch this one
             if not (any(start + 1 <= ln <= end for ln in added)

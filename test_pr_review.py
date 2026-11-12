@@ -87,6 +87,29 @@ class EffectfulFunctionsTest(InTempDir):
         )
         self.assertEqual(self.effectful(src, [3]), [("main", "IO")])
 
+    def test_local_def_ends_at_its_semicolon(self):
+        # Only the continuation `println(2)` changes; the unchanged local `helper`
+        # ends at its `;` and must not be reported.
+        src = (
+            "def main(): Unit \\ IO =\n"
+            "    def helper(): Unit \\ IO = println(1);\n"
+            "    println(2)\n"
+        )
+        self.assertEqual(self.effectful(src, [3]), [("main", "IO")])
+
+    def test_multiline_local_def_ends_at_its_semicolon(self):
+        # Semicolons inside braces, strings and comments do not end the helper.
+        src = (
+            "def main(): Unit \\ IO =\n"
+            "    def helper(): Unit \\ IO = {\n"
+            '        println("a;b"); // c;\n'
+            "        println(2)\n"
+            "    };\n"
+            "    println(3)\n"
+        )
+        self.assertEqual(self.effectful(src, [6]), [("main", "IO")])
+        self.assertEqual(self.effectful(src, [4]), [("main", "IO"), ("helper", "IO")])
+
     def test_multiline_signature_closing_at_def_indent(self):
         # The closing `): Unit \ IO =` sits at the def's own indentation; the function
         # must not end there, so the body change on line 4 still reports `f`.
