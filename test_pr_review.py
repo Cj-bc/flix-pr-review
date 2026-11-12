@@ -183,6 +183,22 @@ class EffectfulFunctionsTest(unittest.TestCase):
         src = "def f'(): Unit \\ IO = println(1)\ndef g''(): Unit \\ IO = println(2)\n"
         self.assertEqual(self.effectful(src, [1, 2]), [("f'", "IO"), ("g''", "IO")])
 
+    def test_line_ending_in_else_continues_into_a_local_def(self):
+        src = (
+            "def main(): Unit \\ IO = if (true) println(0) else\n"
+            "def helper(): Int32 = 1;\n"
+            "println(helper())\n"
+        )
+        self.assertEqual(self.effectful(src, [2]), [("main", "IO")])
+        self.assertEqual(self.effectful(src, [3]), [("main", "IO")])
+
+    def test_line_ending_in_an_identifier_with_else_suffix_is_complete(self):
+        src = (
+            "def f(): Int32 \\ IO = xelse\n"
+            "def g(): Int32 \\ IO = 1\n"
+        )
+        self.assertEqual(self.effectful(src, [2]), [("g", "IO")])
+
     def test_typed_hole_body_is_complete(self):
         # `???` ends in `?` but is a complete body, so the next def is not local to it.
         src = (

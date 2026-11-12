@@ -307,15 +307,21 @@ def is_closer(line):
     return line.lstrip()[:1] in ("}", ")", "]")
 
 
+# Keywords that must be followed by an expression: `if (c) a else b`, `forM (..) yield e`.
+CONTINUING_KW_RE = re.compile(r"(?<![\w$'])(?:else|yield)$")
+
+
 def continues(lines, i, j):
     """True if the code before line j (a declaration start at depth 0) leaves the def
-    starting at line i open: its last line ends in `=`, `;`, `,` or an operator, so
+    starting at line i open: its last line ends in `=`, `;`, `,`, an operator or `else`/`yield`, so
     a following def is local to the body. A body that is complete on its line cannot
     contain the next def, however deeply that is indented."""
     k = j - 1
     while k > i and (not lines[k].strip() or is_annotation(lines[k])):
         k -= 1
     last = lines[k].rstrip()
+    if CONTINUING_KW_RE.search(last):
+        return True
     return last.endswith(tuple(OP_CHARS + ";,\\")) and not last.endswith("???")  # typed hole
 
 
