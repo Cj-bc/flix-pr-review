@@ -144,6 +144,26 @@ class EffectfulFunctionsTest(unittest.TestCase):
         self.assertEqual(self.effectful(src, [2]), [("g", "IO")])
         self.assertEqual(self.effectful(src, [1]), [("f", "IO")])
 
+    def test_def_after_opening_brace_on_same_line_is_recognized(self):
+        src = (
+            "mod M { pub def f(): Unit \\ IO = println(1) }\n"
+            "instance Foo[Int32] { pub def g(x: Int32): Unit \\ IO = println(x) }\n"
+            "def h(): Unit \\ IO = println(2)\n"
+        )
+        self.assertEqual(self.effectful(src, [1]), [("f", "IO")])
+        self.assertEqual(self.effectful(src, [2]), [("g", "IO")])
+        self.assertEqual(self.effectful(src, [3]), [("h", "IO")])
+
+    def test_multiline_def_after_opening_brace_on_same_line(self):
+        src = (
+            "mod M { pub def f(): Unit \\ IO =\n"
+            "    println(1)\n"
+            "}\n"
+            "def h(): Unit \\ IO = println(2)\n"
+        )
+        self.assertEqual(self.effectful(src, [2]), [("f", "IO")])
+        self.assertEqual(self.effectful(src, [4]), [("h", "IO")])
+
     def test_typed_hole_body_is_complete(self):
         # `???` ends in `?` but is a complete body, so the next def is not local to it.
         src = (

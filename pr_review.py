@@ -11,7 +11,16 @@ import sys
 MARKER = "<!-- flix-agent-routine-review -->"
 FORBIDDEN = ["unchecked_cast", "bug!", "unreachable!"]
 MODIFIERS = r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
-DEF_RE = re.compile(r"^\s*(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$]*)")
+# `mod M { ` etc. before a def on the same line: the def is reported, but only the
+# text after the head belongs to its signature and bracket depth (see def_text).
+DECL_HEAD = r"(?:" + MODIFIERS + r"(?:mod|instance|trait|eff|struct)(?![\w$'])[^{};]*\{\s*)?"
+DEF_RE = re.compile(r"^\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$]*)")
+DECL_HEAD_RE = re.compile(r"^\s*" + DECL_HEAD)
+
+
+def def_text(line):
+    """The def's line without a leading `mod M {`-style declaration head."""
+    return line[DECL_HEAD_RE.match(line).end():]
 
 
 def git(*args):
@@ -205,7 +214,9 @@ def signature_effect(lines, start, end=None):
     if end is None:
         end = def_end(lines, start)
     text, depth = "", 0
-    for l in lines[start:end]:
+    for n, l in enumerate(lines[start:end]):
+        if n == 0:
+            l = def_text(l)
         for i, ch in enumerate(l):
             if ch in "([{":
                 depth += 1
@@ -307,7 +318,7 @@ def def_end(lines, i, raw=None):
     When that line starts the next def, its leading doc comment and annotations
     belong to it, not to this def."""
     base = indent_of(lines[i])
-    depth = bracket_delta(lines[i])
+    depth = bracket_delta(def_text(lines[i]))
     for j in range(i + 1, len(lines)):
         if depth <= 0 and DECL_RE.match(lines[j]) and (
                 not continues(lines, i, j) or (is_closer(lines[j]) and indent_of(lines[j]) <= base)):
