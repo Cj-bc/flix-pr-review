@@ -536,6 +536,10 @@ class WorkflowTest(InTempDir):
         self.assertIn("unittest", wf)
         self.assertLess(wf.index("unittest"), wf.index("- name: Generate review"))
 
+    def test_workflow_looks_up_comments_by_the_script_marker(self):
+        # The workflow finds its previous comment by this marker, duplicated from the script.
+        self.assertIn(pr_review.MARKER, read_workflow())
+
     def test_fork_prs_do_not_try_to_comment(self):
         # Fork PRs get a read-only token on `pull_request`; posting would 403 every time.
         step = "\n".join(step_block(read_workflow(), "Post or update PR comment"))
