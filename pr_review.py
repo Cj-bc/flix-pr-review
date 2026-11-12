@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Routine PR review: report effectful functions and unsafe constructs in the added diff.
+
+Usage: pr_review.py <base-ref> <head-ref>   (prints a markdown comment body)
+"""
+import re
+import subprocess
+import sys
+
+MARKER = "<!-- flix-agent-routine-review -->"
+FORBIDDEN = ["unchecked_cast", "bug!", "unreachable!"]
+DEF_RE = re.compile(r"^\s*(?:(?:pub|override|sealed|lawful|mod)\s+)*def\s+([A-Za-z_][\w$]*)")
+
+
+def git(*args):
+    # Not the locale encoding (cp932 on Japanese Windows). "replace" keeps a stray
+    # non-UTF-8 file reviewable instead of crashing; its ASCII tokens survive intact.
+    return subprocess.run(
+        ["git", *args], check=True, capture_output=True, encoding="utf-8", errors="replace"
+    ).stdout
+
+
+C_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def header_path(name):
+    """Path of a `+++ ` header's file name, or None for /dev/null.
+
+    git appends a tab to names containing a space, and C-quotes names with tabs,
+    quotes, backslashes or control characters even with core.quotePath=false.
+    """
+    if name.startswith('"'):
+        raw, i = bytearray(), 1
+        while name[i] != '"':
+            if name[i] != "\\":
+                raw += name[i].encode()
+                i += 1
+            elif name[i + 1] in "01234567":
+                raw.append(int(name[i + 1:i + 4], 8))
+                i += 4
+            else:
+                raw.append(C_ESCAPES[name[i + 1]])
+                i += 2
+        name = raw.decode()
+    else:
+        name = name.removesuffix("\t")
+    return name[2:] if name.startswith("b/") else None
+
+
+def added_lines(base, head):
+    """Return {path: {line_no: text}} for lines added in .flix files."""
+    return parse_diff(base, head)[0]
+
+
+def parse_diff(base, head):
+    """Return (added, deleted_at) for .flix files.
+
+    added:      {path: {line_no: text}} for lines added in the head.
+    deleted_at: {path: {c}} for deletion-only hunks: lines were removed between head
+                lines c and c+1 (c may be 0), so a function whose body only lost
+                lines still counts as changed.
+    """
+    out = git("-c", "core.quotePath=false", "diff", "-U0", "--no-color", f"{base}...{head}", "--", "*.flix")
+    result, deleted, path, new_ln = {}, {}, None, 0
+    in_header = False  # "+++"/"---" are file headers only between "diff --git" and the first "@@"
+    for line in out.splitlines():
+        if line.startswith("diff --git "):
+            in_header, path = True, None
+        elif in_header and line.startswith("+++ "):
+            path = header_path(line[4:])
+            if path:
+                result.setdefault(path, {})
+        elif line.startswith("@@"):
+            in_header = False
+            m = re.search(r"\+(\d+)(?:,(\d+))?", line)
+            new_ln = int(m.group(1))
+            if path and m.group(2) == "0":  # deletion only: "+c,0" means after line c
+                deleted.setdefault(path, set()).add(new_ln)
+        elif path and not in_header and line.startswith("+"):
+            result[path][new_ln] = line[1:]
+            new_ln += 1
+    return result, deleted
+
+
+CHAR_RE = re.compile(r"'(?:\\.[^']*|[^\\'])'")
+
+
+def mask_code(text):
+    """Blank out comments and string/char literal contents, keeping line structure.
+
+    Tracks string, escape and (multi-line) block-comment state so that only real
+    code remains searchable. Returns a list of lines the same length as the input.
+    """
+    out, i, n = [], 0, len(text)
+    buf = []
+    state = "code"  # code | string | block
+    block_depth = 0  # Flix block comments nest
+    # One brace-depth counter per open "${...}" interpolation. While it is non-empty,
+    # `state == "code"` means we are inside an interpolated expression, whose closing
+    # "}" (depth 0) returns to the enclosing string.
+    interp = []
+    while i < n:
+        ch = text[i]
+        if ch == "\n":
+            buf.append("\n")  # strings may span lines, so state carries over
+            i += 1
+            continue
+        if state == "code":
+            two = text[i:i + 2]
+            if two == "//":
+                while i < n and text[i] != "\n":
+                    buf.append(" ")
+                    i += 1
+                continue
+            if two == "/*":
+                state, block_depth = "block", 1
+                buf.append("  ")
+                i += 2
+                continue
+            if ch == '"':
+                state = "string"
+                buf.append('"')
+                i += 1
+                continue
+            if interp and ch == "{":
+                interp[-1] += 1
+            elif interp and ch == "}":
+                if interp[-1] == 0:
+                    interp.pop()
+                    state = "string"
+                    buf.append(" ")  # the closing brace is not searchable code
+                    i += 1
+                    continue
+                interp[-1] -= 1
+            if ch == "'":
+                m = CHAR_RE.match(text, i)
+                if m:
+                    buf.append("'" + " " * (m.end() - i - 2) + "'")
+                    i = m.end()
+                    continue
+            buf.append(ch)
+            i += 1
+        elif state == "string":
+            if ch == "\\" and i + 1 < n and text[i + 1] != "\n":
+                buf.append("  ")
+                i += 2
+                continue
+            if text[i:i + 2] == "${":
+                interp.append(0)
+                state = "code"
+                buf.append("  ")
+                i += 2
+                continue
+            if ch == '"':
+                state = "code"
+                buf.append('"')
+            else:
+                buf.append(" ")
+            i += 1
+        else:  # block comment
+            if text[i:i + 2] == "/*":
+                block_depth += 1
+                buf.append("  ")
+                i += 2
+            elif text[i:i + 2] == "*/":
+                block_depth -= 1
+                if block_depth == 0:
+                    state = "code"
+                buf.append("  ")
+                i += 2
+            else:
+                buf.append(" ")
+                i += 1
+    return "".join(buf).split("\n")
+
+
+def read_source(path, ref=None):
+    """Text of `path` at `ref` (a commit), or in the working tree if ref is None.
+
+    The Actions checkout of a pull_request event is the merge commit, while the added
+    line numbers come from the PR head, so the head's content must be read explicitly.
+    """
+    try:
+        if ref is None:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                return f.read()
+        return git("show", f"{ref}:{path}")
+    except (OSError, subprocess.CalledProcessError):
+        return None  # deleted file
+
+
+def read_masked(path, ref=None):
+    src = read_source(path, ref)
+    return None if src is None else mask_code(src)
+
+
+OP_CHARS = "=!<>:+-*/&|^~?%"
+
+
+def signature_effect(lines, start, end=None):
+    """Extract the effect annotation of the def beginning at lines[start].
+
+    The scan is bounded by the def's end (see def_end), not a fixed line count, so a
+    long multi-line parameter list does not lose the effect that follows it. This also
+    stops a body-less signature (trait/eff member) where the next member (def, law,
+    type, ...) starts."""
+    if end is None:
+        end = def_end(lines, start)
+    text, depth = "", 0
+    for l in lines[start:end]:
+        for i, ch in enumerate(l):
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+                if depth < 0:
+                    return parse_effect(text + l[:i])  # closing brace of the enclosing block
+            elif (ch == "=" and depth == 0
+                  and not any(c in OP_CHARS for c in l[i - 1:i] + l[i + 1:i + 2])):  # not ==, <=, =>, := ...
+                text += l[:i]
+                return parse_effect(text)
+        text += l + " "
+    return parse_effect(text)  # signature without body (e.g. trait member)
+
+
+KW_RE = re.compile(r"(?<![\w$'])(?:with|where)(?![\w$'])")
+
+
+def parse_effect(sig):
+    # the effect follows a backslash at bracket depth 0, after the return type
+    depth = 0
+    for i, ch in enumerate(sig):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "\\" and depth == 0:
+            tail = sig[i + 1:]
+            # the effect ends at a depth-0 `with` / `where` (constraints, not effect)
+            d = 0
+            for j, c in enumerate(tail):
+                if c in "([{":
+                    d += 1
+                elif c in ")]}":
+                    d -= 1
+                elif d == 0 and KW_RE.match(tail, j):
+                    tail = tail[:j]
+                    break
+            eff = " ".join(tail.split())
+            if re.fullmatch(r"\{\s*\}", eff):
+                eff = ""  # `\ {}` is the empty (pure) effect
+            return eff or None
+    return None
+
+
+def indent_of(line):
+    return len(line) - len(line.lstrip())
+
+
+def bracket_delta(line):
+    return sum(ch in "([{" for ch in line) - sum(ch in ")]}" for ch in line)
+
+
+# A line that starts the next declaration, or closes the enclosing block. Flix does
+# not delimit a body by indentation, so only these lines can end a def. `use` is not
+# listed: `use X; expr` is also a body expression.
+DECL_RE = re.compile(
+    r"^\s*(?:[})\]]|@|(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
+    r"(?:def|law|enum|restrictable|type|trait|instance|eff|mod|struct|import)(?![\w$']))"
+)
+
+
+def is_annotation(line):
+    return line.lstrip().startswith("@")
+
+
+def def_start(lines, raw, i):
+    """Index of the first line of the comment / annotation block directly above
+    line i (i itself if there is none). Comments are blank once masked, so the
+    unmasked `raw` lines tell them apart from empty lines."""
+    while i > 0 and (is_annotation(lines[i - 1]) or (raw[i - 1].strip() and not lines[i - 1].strip())):
+        i -= 1
+    return i
+
+
+def def_end(lines, i, raw=None):
+    """Index (exclusive) where the def starting at line i ends: the first later
+    line, outside open brackets and indented no deeper than the def, that starts
+    another declaration or closes the enclosing block. Indentation alone does not
+    end a body (Flix accepts an unindented body); local defs inside the body are
+    indented deeper, so they do not cut the enclosing function short. When that
+    line starts the next def, its leading doc comment and annotations belong to
+    it, not to this def."""
+    base = indent_of(lines[i])
+    depth = bracket_delta(lines[i])
+    for j in range(i + 1, len(lines)):
+        if depth <= 0 and indent_of(lines[j]) <= base and DECL_RE.match(lines[j]):
+            if raw is not None and (DEF_RE.match(lines[j]) or is_annotation(lines[j])):
+                return max(def_start(lines, raw, j), i + 1)
+            return j
+        depth += bracket_delta(lines[j])
+    return len(lines)
+
+
+def effectful_functions(adds, ref=None, masked=None, sources=None, deleted=None):
+    found = []
+    for path, added in sorted(adds.items()):
+        cuts = (deleted or {}).get(path, set())
+        src = sources[path] if sources is not None else read_source(path, ref)
+        if src is None:
+            continue
+        lines = masked[path] if masked is not None else mask_code(src)
+        raw = src.split("\n")
+        defs = [(i, m.group(1)) for i, l in enumerate(lines) if (m := DEF_RE.match(l))]
+        for i, name in defs:
+            start, end = def_start(lines, raw, i), def_end(lines, i, raw)
+            # a deletion between lines c and c+1 changes the def only if both lie in it,
+            # so removing a whole neighbouring def does not touch this one
+            if not (any(start + 1 <= ln <= end for ln in added)
+                    or any(start + 1 <= c and c + 1 <= end for c in cuts)):
+                continue  # function not touched by this PR
+            eff = signature_effect(lines, i, end)
+            if eff:
+                found.append((path, i + 1, name, eff))
+    return found
+
+
+def count_forbidden(adds, ref=None, masked=None):
+    hits = {k: [] for k in FORBIDDEN}
+    for path, added in sorted(adds.items()):
+        lines = masked[path] if masked is not None else read_masked(path, ref)
+        if lines is None:
+            continue
+        for ln in sorted(added):
+            code = lines[ln - 1] if ln - 1 < len(lines) else ""
+            for k in FORBIDDEN:
+                # names ending in "!" end there; others must not continue as a longer identifier
+                right = "" if k.endswith("!") else r"(?![\w$'])"
+                for _ in re.finditer(r"(?<![\w$])" + re.escape(k) + right, code):
+                    hits[k].append((path, ln))
+    return hits
+
+
+def main():
+    base, head = sys.argv[1], sys.argv[2]
+    adds, deleted = parse_diff(base, head)
+    sources = {path: read_source(path, head) for path in adds}
+    masked = {path: None if src is None else mask_code(src) for path, src in sources.items()}
+    funcs = effectful_functions(adds, head, masked, sources, deleted)
+    hits = count_forbidden(adds, head, masked)
+
+    out = [MARKER, "## 🤖 定型レビュー (追加差分)", ""]
+    out.append(f"対象コミット: `{git('rev-parse', '--short', head).strip()}`")
+    out += ["", "### 1. effectを持つ関数", ""]
+    if funcs:
+        out += ["| 関数 | effect | 場所 |", "|---|---|---|"]
+        for path, ln, name, eff in funcs:
+            out.append(f"| `{name}` | `{eff}` | `{path}:{ln}` |")
+    else:
+        out.append("追加・変更された関数にeffectを持つものはありません。")
+    out += ["", "### 2. 注意が必要な構文の使用数", "", "| 構文 | 件数 |", "|---|---|"]
+    for k in FORBIDDEN:
+        out.append(f"| `{k}` | {len(hits[k])} |")
+    total = sum(len(v) for v in hits.values())
+    if total:
+        out += ["", "<details><summary>該当箇所</summary>", ""]
+        for k, v in hits.items():
+            for path, ln in v:
+                out.append(f"- `{k}`: `{path}:{ln}`")
+        out += ["", "</details>"]
+    print("\n".join(out))
+
+
+if __name__ == "__main__":
+    main()
