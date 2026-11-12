@@ -189,6 +189,11 @@ def read_source(path, ref):
 OP_CHARS = "=!<>:+-*/&|^~?%"
 
 
+def is_body_eq(text, k):
+    """True if text[k] is a bare `=`, not part of ==, <=, =>, := ..."""
+    return text[k] == "=" and not any(c in OP_CHARS for c in text[k - 1:k] + text[k + 1:k + 2])
+
+
 def signature_effect(lines, start, end=None):
     """Extract the effect annotation of the def beginning at lines[start].
 
@@ -207,8 +212,7 @@ def signature_effect(lines, start, end=None):
                 depth -= 1
                 if depth < 0:
                     return parse_effect(text + l[:i])  # closing brace of the enclosing block
-            elif (ch == "=" and depth == 0
-                  and not any(c in OP_CHARS for c in l[i - 1:i] + l[i + 1:i + 2])):  # not ==, <=, =>, := ...
+            elif depth == 0 and is_body_eq(l, i):
                 text += l[:i]
                 return parse_effect(text)
         text += l + " "
@@ -328,7 +332,7 @@ def local_def_end(lines, i, limit):
             depth += 1
         elif ch in ")]}":
             depth -= 1
-        elif ch == "=" and stmt is None and depth == 0 and not any(c in OP_CHARS for c in text[k - 1:k] + text[k + 1:k + 2]):
+        elif stmt is None and depth == 0 and is_body_eq(text, k):
             stmt = k + 1
         elif ch == ";" and depth <= 0 and stmt is not None:
             if not BINDING_RE.match(text[stmt:k]):
