@@ -211,15 +211,13 @@ def is_body_eq(text, k):
     return text[k] == "=" and not any(c in OP_CHARS for c in text[k - 1:k] + text[k + 1:k + 2])
 
 
-def signature_effect(lines, start, end=None):
-    """Extract the effect annotation of the def beginning at lines[start].
+def signature_effect(lines, start, end):
+    """Extract the effect annotation of the def spanning lines[start:end].
 
     The scan is bounded by the def's end (see def_end), not a fixed line count, so a
     long multi-line parameter list does not lose the effect that follows it. This also
     stops a body-less signature (trait/eff member) where the next member (def, law,
     type, ...) starts."""
-    if end is None:
-        end = def_end(lines, start)
     text, depth = "", 0
     for n, l in enumerate(lines[start:end]):
         if n == 0:

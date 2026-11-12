@@ -289,10 +289,11 @@ class SignatureEffectTest(unittest.TestCase):
         for op in ["==", "!=", "<=", ">=", "=>", ":="]:
             with self.subTest(op=op):
                 lines = [f"def f(): t {op} u \\ IO = 1"]
-                self.assertEqual(pr_review.signature_effect(lines, 0), "IO")
+                self.assertEqual(pr_review.signature_effect(lines, 0, pr_review.def_end(lines, 0)), "IO")
 
     def test_body_eq_without_spaces(self):
-        self.assertEqual(pr_review.signature_effect(["def f(): Unit \\ IO=", "    1"], 0), "IO")
+        lines = ["def f(): Unit \\ IO=", "    1"]
+        self.assertEqual(pr_review.signature_effect(lines, 0, pr_review.def_end(lines, 0)), "IO")
 
 
 class MaskCodeTest(unittest.TestCase):
