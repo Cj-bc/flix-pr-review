@@ -174,18 +174,15 @@ def mask_code(text):
     return "".join(buf).split("\n")
 
 
-def read_source(path, ref=None):
-    """Text of `path` at `ref` (a commit), or in the working tree if ref is None.
+def read_source(path, ref):
+    """Text of `path` at `ref` (a commit).
 
     The Actions checkout of a pull_request event is the merge commit, while the added
     line numbers come from the PR head, so the head's content must be read explicitly.
     """
     try:
-        if ref is None:
-            with open(path, encoding="utf-8", errors="replace") as f:
-                return f.read()
         return git("show", f"{ref}:{path}")
-    except (OSError, subprocess.CalledProcessError):
+    except subprocess.CalledProcessError:
         return None  # deleted file
 
 
