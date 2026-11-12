@@ -14,7 +14,9 @@ MODIFIERS = r"(?:(?:pub|override|sealed|lawful|inline|unsafe)\s+)*"
 # `mod M { ` etc. before a def on the same line: the def is reported, but only the
 # text after the head belongs to its signature and bracket depth (see def_text).
 DECL_HEAD = r"(?:" + MODIFIERS + r"(?:mod|instance|trait|eff|struct)(?![\w$'])[^{};]*\{\s*)?"
-DEF_RE = re.compile(r"^\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$']*)")
+DEF_PATTERN = r"\s*" + DECL_HEAD + r"(?:@[\w.$]+(?:\([^)]*\))?\s+)*" + MODIFIERS + r"def\s+([A-Za-z_][\w$']*)"
+DEF_RE = re.compile("^" + DEF_PATTERN)
+DEF_AT_RE = re.compile(DEF_PATTERN)  # for match(text, pos): `^` would only match at 0
 DECL_HEAD_RE = re.compile(r"^\s*" + DECL_HEAD)
 
 
@@ -355,9 +357,9 @@ def body_end(text, k):
         elif ch in ")]}":
             depth -= 1
         elif (stmt is None and depth == 0 and is_body_eq(text, k)) or (
-                ch == ";" and depth <= 0 and stmt is not None and BINDING_RE.match(text[stmt:k])):
+                ch == ";" and depth <= 0 and stmt is not None and BINDING_RE.match(text, stmt, k)):
             stmt = k + 1
-            while DEF_RE.match(text[stmt:]):  # the next statement is a nested def
+            while DEF_AT_RE.match(text, stmt):  # the next statement is a nested def
                 stmt = body_end(text, stmt)
                 if stmt is None:
                     return None
