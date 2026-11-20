@@ -23,7 +23,7 @@ import subprocess
 import sys
 
 MARKER = "<!-- flix-agent-routine-review -->"
-FORBIDDEN = ["unchecked_cast", "bug!", "unreachable!"]
+FORBIDDEN = ["unchecked_cast", "bug!", "unreachable!", "unsafe"]
 # names ending in "!" end there; others must not continue as a longer identifier
 FORBIDDEN_RES = {
     k: re.compile(r"(?<![\w$])" + re.escape(k) + ("" if k.endswith("!") else r"(?![\w$'])"))
