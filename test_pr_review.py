@@ -149,8 +149,9 @@ class CountForbiddenTest(unittest.TestCase):
             "unchecked_cast(x as Int32);\n"
             "Foo.unchecked_cast(x);\n"
             'bug!("x"); unreachable!()\n'
+            "unsafe { x }\n"
         )
-        self.assertEqual(self.counts(src), {"unchecked_cast": 2, "bug!": 1, "unreachable!": 1})
+        self.assertEqual(self.counts(src), {"unchecked_cast": 2, "bug!": 1, "unreachable!": 1, "unsafe": 1})
 
     def test_uses_in_strings_interpolation_and_comments_are_counted(self):
         # Over-counting is preferred to missing a use hidden by a mis-lexed literal.
@@ -158,8 +159,9 @@ class CountForbiddenTest(unittest.TestCase):
             '"${(bug!("boom"): String)}"\n'
             "// unreachable!()\n"
             "/* unchecked_cast(x as Int32) */\n"
+            '"unsafe"\n'
         )
-        self.assertEqual(self.counts(src), {"unchecked_cast": 1, "bug!": 1, "unreachable!": 1})
+        self.assertEqual(self.counts(src), {"unchecked_cast": 1, "bug!": 1, "unreachable!": 1, "unsafe": 1})
 
     def test_identifiers_starting_with_a_forbidden_name_are_not_counted(self):
         src = (
@@ -167,8 +169,11 @@ class CountForbiddenTest(unittest.TestCase):
             "unchecked_cast_helper(x);\n"
             "unchecked_cast'(x);\n"
             "debug!(x);\n"
+            "let unsafe_count = 0;\n"
+            "unsafely(x);\n"
+            "unsafe'(x);\n"
         )
-        self.assertEqual(self.counts(src), {"unchecked_cast": 0, "bug!": 0, "unreachable!": 0})
+        self.assertEqual(self.counts(src), {"unchecked_cast": 0, "bug!": 0, "unreachable!": 0, "unsafe": 0})
 
 
 class GitRepo(InTempDir):
