@@ -1,0 +1,4 @@
+[package]
+version    = "0.1.0"
+flix       = "0.80.0"
+repository = "github:example/fixture-interop"
