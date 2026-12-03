@@ -1,5 +1,7 @@
 # flix-pr-review
 
+github actions for flix projects
+
 Flix プロジェクトの PR に「定型レビュー」コメントを付ける GitHub Action です。
 PR で **追加された** `.flix` の差分を見て、次を報告します。
 
