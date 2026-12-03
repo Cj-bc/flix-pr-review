@@ -1,0 +1,75 @@
+name: Flix PR Routine Review
+description: >-
+  Reports the effectful functions and the unsafe constructs (unchecked_cast, bug!,
+  unreachable!, unsafe) that a pull request adds to .flix files, as a PR comment.
+author: Cj-bc
+
+inputs:
+  base:
+    description: Base commit of the diff.
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Head commit of the diff.
+    default: ${{ github.event.pull_request.head.sha }}
+  pr-number:
+    description: Pull request to comment on.
+    default: ${{ github.event.pull_request.number }}
+  github-token:
+    description: Token used to post the comment (needs pull-requests write).
+    default: ${{ github.token }}
+  marker:
+    description: Hidden HTML comment that identifies the review comment to update.
+    default: '<!-- flix-pr-review -->'
+  post-comment:
+    description: Set to 'false' to only write the review to the job summary.
+    default: 'true'
+
+outputs:
+  review-file:
+    description: Path of the generated markdown review.
+    value: ${{ steps.review.outputs.file }}
+
+runs:
+  using: composite
+  steps:
+    # The caller must check out with `fetch-depth: 0`: the diff is `base...head`.
+    - name: Generate review
+      id: review
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        PR_REVIEW_MARKER: ${{ inputs.marker }}
+        SCRIPT: ${{ github.action_path }}/pr_review.py
+      run: |
+        file="$RUNNER_TEMP/flix-pr-review.md"
+        python3 "$SCRIPT" "$BASE" "$HEAD" > "$file"
+        cat "$file"
+        cat "$file" >> "$GITHUB_STEP_SUMMARY"
+        echo "file=$file" >> "$GITHUB_OUTPUT"
+
+    # Skipped for fork PRs: `pull_request` gives them a read-only token, so posting
+    # would fail with 403. They still get the review in the job summary.
+    # Only comments authored by github-actions[bot] are updated; anything else with
+    # the marker (e.g. from a third party) is ignored and a new comment is posted.
+    # Update the previous comment (if any) so each push refreshes the same comment.
+    - name: Post or update PR comment
+      if: inputs.post-comment == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ inputs.pr-number }}
+        PR_REVIEW_MARKER: ${{ inputs.marker }}
+        REVIEW_FILE: ${{ steps.review.outputs.file }}
+      run: |
+        matches=$(mktemp)
+        gh api "repos/${{ github.repository }}/issues/$PR/comments" --paginate \
+          --jq '.[] | select(.user.login == "github-actions[bot]" and .user.type == "Bot" and (.body | contains(env.PR_REVIEW_MARKER))) | .id' > "$matches"
+        # Read the first line from a file, not a pipe: `| head -n1` closes the pipe early,
+        # gh dies of SIGPIPE and `pipefail` fails the step.
+        id=$(head -n1 "$matches")
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -F body=@"$REVIEW_FILE"
+        else
+          gh api "repos/${{ github.repository }}/issues/$PR/comments" -F body=@"$REVIEW_FILE"
+        fi

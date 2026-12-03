@@ -3,6 +3,10 @@
 
 Usage: pr_review.py <base-ref> <head-ref>   (prints a markdown comment body)
 
+The comment starts with a hidden marker, used to find and update the previous
+comment. It is `DEFAULT_MARKER` unless the PR_REVIEW_MARKER environment variable
+is set (the action sets it from its `marker` input).
+
 The output is checked by a human, so the script prefers reporting too much over
 missing something: it does not parse Flix, it only looks at `def` keywords and at
 the added lines as they are.
@@ -18,11 +22,13 @@ the added lines as they are.
    added lines as written, including in comments and strings.
 """
 import bisect
+import os
 import re
 import subprocess
 import sys
 
-MARKER = "<!-- flix-agent-routine-review -->"
+DEFAULT_MARKER = "<!-- flix-pr-review -->"
+MARKER = os.environ.get("PR_REVIEW_MARKER") or DEFAULT_MARKER
 FORBIDDEN = ["unchecked_cast", "bug!", "unreachable!", "unsafe"]
 # names ending in "!" end there; others must not continue as a longer identifier
 FORBIDDEN_RES = {

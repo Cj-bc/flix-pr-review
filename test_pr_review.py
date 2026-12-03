@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for pr_review.py.
 
-Run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+Run: python3 -m unittest discover -p 'test_*.py'
 """
 import io
 import os
@@ -12,7 +12,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "pr_review.py")
-WORKFLOW = os.path.join(HERE, "..", "workflows", "pr-review.yaml")
+ACTION = os.path.join(HERE, "action.yml")
+CI = os.path.join(HERE, ".github", "workflows", "test.yaml")
 sys.path.insert(0, HERE)
 
 import pr_review  # noqa: E402
@@ -322,9 +323,14 @@ class ReadOnceTest(GitRepo):
         self.assertEqual(len(shows), 1, shows)
 
 
-def read_workflow():
-    with open(WORKFLOW, encoding="utf-8") as f:
+def read_file(path):
+    with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+def read_workflow():
+    """The action definition, whose steps run in the caller's workflow."""
+    return read_file(ACTION)
 
 
 def step_block(workflow, name):
@@ -350,14 +356,17 @@ def run_script(step_lines):
 
 
 class WorkflowTest(InTempDir):
-    def test_unit_tests_run_before_review(self):
-        wf = read_workflow()
-        self.assertIn("unittest", wf)
-        self.assertLess(wf.index("unittest"), wf.index("- name: Generate review"))
+    def test_ci_runs_unit_tests(self):
+        self.assertIn("unittest", read_file(CI))
 
-    def test_workflow_looks_up_comments_by_the_script_marker(self):
-        # The workflow finds its previous comment by this marker, duplicated from the script.
-        self.assertIn(pr_review.MARKER, read_workflow())
+    def test_action_default_marker_is_the_script_default(self):
+        # The action passes its `marker` input to the script; the defaults must agree.
+        self.assertIn(f"default: '{pr_review.DEFAULT_MARKER}'", read_workflow())
+
+    def test_both_steps_use_the_marker_input(self):
+        for name in ("Generate review", "Post or update PR comment"):
+            step = "\n".join(step_block(read_workflow(), name))
+            self.assertIn("PR_REVIEW_MARKER: ${{ inputs.marker }}", step, name)
 
     def test_fork_prs_do_not_try_to_comment(self):
         # Fork PRs get a read-only token on `pull_request`; posting would 403 every time.
@@ -373,7 +382,7 @@ class WorkflowTest(InTempDir):
         # would kill gh with SIGPIPE and fail the step).
         # The fake gh ignores --jq and prints one matching id per line.
         script = run_script(step_block(read_workflow(), "Post or update PR comment"))
-        script = script.replace("${{ github.repository }}", "o/r")
+        script = script.replace("${{ github.repository }}", "o/r").replace("${{ inputs.github-token }}", "x")
         bindir = os.path.join(os.getcwd(), "bin")
         os.mkdir(bindir)
         with open(os.path.join(bindir, "gh"), "w", newline="\n") as f:
@@ -389,7 +398,8 @@ class WorkflowTest(InTempDir):
             f.write(script)
         with open("review.md", "w") as f:
             f.write("body\n")
-        env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"], PR="7", GH_TOKEN="x")
+        env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"], PR="7", GH_TOKEN="x",
+                   PR_REVIEW_MARKER=pr_review.DEFAULT_MARKER, REVIEW_FILE="review.md")
         r = subprocess.run(
             ["bash", "--noprofile", "--norc", "-eo", "pipefail", "step.sh"],
             env=env, capture_output=True, text=True,
