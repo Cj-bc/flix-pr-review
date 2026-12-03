@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # 必須: base...head の差分を取るため
-      - uses: Cj-bc/flix-pr-review@v1
+      - uses: Cj-bc/flix-pr-review@v1.0.0
 ```
 
 ## 入力
