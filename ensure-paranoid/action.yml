@@ -1,0 +1,35 @@
+name: Ensure Paranoid
+description: >-
+  Checks that a Flix package can be used as a dependency in the `paranoid`
+  security context: builds an empty Flix project whose only dependency is the
+  checked-out commit, declared with `security = "paranoid"`.
+author: Cj-bc
+
+inputs:
+  path:
+    description: Directory of the Flix package to check (the one holding flix.toml).
+    default: '.'
+  flix-version:
+    description: >-
+      Flix version to build with. Defaults to the `flix` field of the package's flix.toml.
+    default: ''
+  mount:
+    description: Mount name the package gets in the empty project.
+    default: 'underTest'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Java
+      uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: Build an empty project that depends on this commit in the paranoid context
+      shell: bash
+      env:
+        PACKAGE_DIR: ${{ inputs.path }}
+        FLIX_VERSION: ${{ inputs.flix-version }}
+        MOUNT: ${{ inputs.mount }}
+      run: bash "${{ github.action_path }}/ensure_paranoid.sh"
